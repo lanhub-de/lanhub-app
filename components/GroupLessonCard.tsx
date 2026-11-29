@@ -25,7 +25,7 @@ export default function GroupLessonCard({
 }) {
   const pl = lesson.program_lessons;
   const club = lesson.kind === 'club';
-  const held = ['done', 'no_show', 'late_cancel'].includes(lesson.status);
+  const held = ['done', 'no_show'].includes(lesson.status);
   const present = members.filter((m) => !absent.has(m.student_id)).length;
   const homework = lesson.homework_url ?? pl?.homework_url;
   const tz = lesson.groups?.tz ?? SCHOOL_TZ;

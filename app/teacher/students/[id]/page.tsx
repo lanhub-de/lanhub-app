@@ -114,7 +114,7 @@ export default async function StudentFolder({
                     <span className="row">
                       {l.recording_url && <a href={l.recording_url} target="_blank" rel="noreferrer">{t('c_watch')}</a>}
                       {l.status !== 'scheduled' && (
-                        <span className={`pill ${['done', 'no_show', 'late_cancel'].includes(l.status) ? 'ok' : ''}`}>{t(`st_${l.status}` as never)}</span>
+                        <span className={`pill ${['done', 'no_show'].includes(l.status) ? 'ok' : ''}`}>{t(`st_${l.status}` as never)}</span>
                       )}
                       {h && <span className={`pill ${h.status === 'checked' ? 'ok' : 'warn'}`}>{h.status === 'checked' ? t('hwChecked') : t('hwToCheck')}</span>}
                     </span>

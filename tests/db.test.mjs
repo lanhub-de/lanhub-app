@@ -254,17 +254,19 @@ test('a no-show uses up a package lesson but adds no pay; an in-time cancellatio
   assert.equal((await rows(ids.owner, 'select 1 from public.lesson_pay where lesson_id = $1', [a.id])).length, 0);
 });
 
-test('a late cancellation only counts inside the 24 h window', async () => {
-  const far = await fails(ids.nadiia,
-    `insert into public.lessons (teacher_id, student_id, starts_at, status)
-     values ($1, $2, now() + interval '3 days', 'late_cancel')`, [ids.nadiia, ids.lina]);
-  assert.match(far, /Cancelled in time/);
+test('a cancellation never counts, however late: no package lesson and no pay', async () => {
   const [late] = await rows(ids.nadiia,
     `insert into public.lessons (teacher_id, student_id, starts_at, status)
-     values ($1, $2, now() + interval '5 hours', 'late_cancel') returning id`, [ids.nadiia, ids.lina]);
+     values ($1, $2, now() + interval '1 hour', 'cancelled') returning id, package_id`, [ids.nadiia, ids.lina]);
+  assert.equal(late.package_id, null);
+  // even if the school marks it a late cancellation
+  const [marked] = await rows(ids.owner,
+    `insert into public.lessons (teacher_id, student_id, starts_at, status)
+     values ($1, $2, now() + interval '2 hours', 'late_cancel') returning id, package_id`, [ids.nadiia, ids.lina]);
+  assert.equal(marked.package_id, null);
   const [u] = await rows(ids.owner, 'select lessons_used from public.package_usage where package_id = $1', [ids.linaPkg2]);
-  assert.equal(Number(u.lessons_used), 2);
-  assert.equal((await rows(ids.owner, 'select 1 from public.lesson_pay where lesson_id = $1', [late.id])).length, 0);
+  assert.equal(Number(u.lessons_used), 1);
+  assert.equal((await rows(ids.owner, 'select 1 from public.lesson_pay where lesson_id in ($1, $2)', [late.id, marked.id])).length, 0);
 });
 
 test('force majeure extends the package by a week', async () => {

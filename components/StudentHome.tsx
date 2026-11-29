@@ -21,7 +21,7 @@ type Lesson = {
 type Msg = { id: string; sender_id: string; body: string | null; file_kind: string | null };
 type FileRow = { lesson_id: string; files: { id: string; title: string } | null };
 
-const HELD = ['done', 'no_show', 'late_cancel'];
+const HELD = ['done', 'no_show'];
 
 // The individual student's home, as in the mockup (StudentDesktop on a
 // computer, Student on a phone): the next lesson with Zoom, what to open

@@ -71,7 +71,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
   const review = who.viewing
     ? ((await theirs(supabase.from('lessons')
         .select('id, starts_at, status, recording_url, note, homework_text, group_id, students!lessons_student_id_fkey(full_name), groups!lessons_group_id_fkey(name), program_lessons(n, title)'))
-        .in('status', ['done', 'no_show', 'late_cancel']).gte('starts_at', new Date(Date.now() - 60 * 864e5).toISOString())
+        .in('status', ['done', 'no_show']).gte('starts_at', new Date(Date.now() - 60 * 864e5).toISOString())
         .order('starts_at', { ascending: false }).limit(40).returns<Review[]>()).data ?? [])
     : [];
   // unread chats only make sense for your own cabinet

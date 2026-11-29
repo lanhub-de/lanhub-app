@@ -6,7 +6,7 @@ import { GROUP_TZS, localToIso, SCHOOL_TZ } from '@/lib/i18n';
 import { sendMessage } from '@/app/chat/actions';
 import { sendStudentInvite } from '@/lib/mail';
 
-const STATUSES = ['scheduled', 'done', 'no_show', 'late_cancel', 'cancelled', 'force_majeure', 'rescheduled'];
+const STATUSES = ['scheduled', 'done', 'no_show', 'cancelled', 'force_majeure', 'rescheduled'];
 
 // After a change the page refreshes in place (no jump to the top); only an
 // error goes back with a message in the address.

@@ -17,7 +17,7 @@ export type LessonView = {
   lengthChanged?: { from: number; to: number } | null;
 };
 
-const OTHER = ['no_show', 'late_cancel', 'cancelled', 'force_majeure', 'rescheduled'];
+const OTHER = ['no_show', 'cancelled', 'force_majeure', 'rescheduled'];
 
 function localValue(iso: string) {
   const d = new Date(iso);

@@ -6,8 +6,8 @@
 // school's standard price for its market and level (stdPackagePrice) and
 // counted as paid in full; those figures are an estimate and are shown as such.
 //
-// A lesson that counts against a package (held, a no-show, a late
-// cancellation) earns its price in the month it took place; a 90-minute lesson
+// A lesson that counts against a package (held, or a no-show; a cancelled or
+// rescheduled lesson never counts) earns its price in the month it took place; a 90-minute lesson
 // earns 1.5. What is paid and not yet taught is unearned. Part of it is not the
 // school's: the teachers' pay for those lessons (the reserve), worked out from
 // each teacher's rate the same way the database pays a held lesson.

@@ -55,7 +55,7 @@ export async function loadManagerData(supabase: SupabaseClient) {
       .not('student_id', 'is', null).eq('status', 'scheduled').gte('starts_at', new Date(Date.now() - 7 * 864e5).toISOString()).lte('starts_at', until)
       .order('starts_at').returns<Les[]>(),
     supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id')
-      .eq('kind', 'individual').is('package_id', null).in('status', ['done', 'no_show', 'late_cancel']).not('student_id', 'is', null).returns<Les[]>(),
+      .eq('kind', 'individual').is('package_id', null).in('status', ['done', 'no_show']).not('student_id', 'is', null).returns<Les[]>(),
     supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id')
       .eq('kind', 'diagnostic').gte('starts_at', since).order('starts_at').returns<Les[]>(),
     supabase.from('manager_marks').select('kind, ref, remind_at').returns<Mark[]>(),

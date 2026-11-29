@@ -61,7 +61,7 @@ export default async function GroupPage({ params, searchParams }: {
   const teachers = (people.data ?? []).filter((p) => p.active && ['teacher', 'head_teacher', 'owner'].includes(p.role));
   const memberIds = new Set((members.data ?? []).map((m) => m.student_id));
   const absentCount = (lid: string) => (absences ?? []).filter((a) => a.lesson_id === lid).length;
-  const done = (lessons.data ?? []).filter((l) => ['done', 'no_show', 'late_cancel'].includes(l.status)).length;
+  const done = (lessons.data ?? []).filter((l) => ['done', 'no_show'].includes(l.status)).length;
   const days = (g.days ?? []).map((d: number) => t(`wd${d}` as never)).join('/');
   const back = staff ? '/school/groups' : '/teacher';
 
@@ -95,7 +95,7 @@ export default async function GroupPage({ params, searchParams }: {
             <table>
               <tbody>
                 {(lessons.data ?? []).map((l, i) => {
-                  const counted = ['done', 'no_show', 'late_cancel'].includes(l.status);
+                  const counted = ['done', 'no_show'].includes(l.status);
                   const missed = absentCount(l.id);
                   return (
                     <tr key={l.id} className={openLesson?.id === l.id ? 'row-open' : ''}>

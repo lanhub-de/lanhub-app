@@ -25,7 +25,7 @@ type PL = {
 };
 type CourseFile = { file_id: string; title: string; program_lesson_id: string | null };
 
-const HELD = ['done', 'no_show', 'late_cancel'];
+const HELD = ['done', 'no_show'];
 
 // The group's course page, as its students see it: the replacement for the
 // Notion course hub. Everything comes through the course_* database functions,

@@ -9,7 +9,8 @@ import Submit from '@/components/Submit';
 
 export type { FileRef };
 
-const OTHER = ['late_cancel', 'cancelled', 'force_majeure'];
+// a cancellation never counts, however late, so there is no separate late one
+const OTHER = ['cancelled', 'force_majeure'];
 
 function timeIn(iso: string, tz: string, locale: Locale) {
   return new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', { timeZone: tz, hour: '2-digit', minute: '2-digit' }).format(new Date(iso));
@@ -35,7 +36,7 @@ export default function TodayLessonCard({
 }) {
   const zoom = zoomOf(lesson, teacherZoom);
   const paid = lesson.lesson_pay?.amount != null && Number(lesson.lesson_pay.amount) > 0 ? Number(lesson.lesson_pay.amount) : null;
-  const held = ['done', 'no_show', 'late_cancel'].includes(lesson.status);
+  const held = ['done', 'no_show'].includes(lesson.status);
   const who = lesson.students?.full_name ?? lesson.groups?.name ?? '';
   const moved = lastDayMove(lesson);
   const lengthChanged = lengthChange(lesson);
