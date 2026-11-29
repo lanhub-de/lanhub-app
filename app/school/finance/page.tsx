@@ -2,7 +2,7 @@ import Link from 'next/link';
 import Shell from '@/components/Shell';
 import { requireProfile } from '@/lib/session';
 import { currentMonthStart, fmtMoney, fmtMonth, kyivLocalToIso } from '@/lib/i18n';
-import { computeFinance, inUah, nbuRates, type FinLesson, type FinPay, type FinPkg, type Money } from '@/lib/finance';
+import { computeFinance, nbuRates, type FinLesson, type FinPay, type FinPkg, type Split } from '@/lib/finance';
 import Submit from '@/components/Submit';
 
 const nextMonth = (m: string) => {
@@ -10,17 +10,19 @@ const nextMonth = (m: string) => {
   return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1)).toISOString().slice(0, 10);
 };
 const fmtN = (n: number) => String(Math.round(n * 100) / 100).replace('.', ',');
+const eur = (n: number, digits = 2) => `${new Intl.NumberFormat('uk-UA', { maximumFractionDigits: digits }).format(n)} €`;
 
-// The owner's money view: what the school earned in a month (lessons taught
-// from paid packages) and what is paid but not yet taught. Only individual
-// packages with a recorded payment count; group courses are paid elsewhere.
+// The owner's money view, all in euros: what the school earned in a month
+// (individual lessons taught) and what is paid but not yet taught. Recorded
+// payments are used where they exist; other packages are priced at the
+// standard price and marked as such.
 export default async function FinancePage({ searchParams }: { searchParams: Promise<{ month?: string }> }) {
   const { supabase, profile, t } = await requireProfile(['owner']);
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}-01$/.test(sp.month ?? '') ? sp.month! : currentMonthStart();
   const from = kyivLocalToIso(`${month}T00:00`), to = kyivLocalToIso(`${nextMonth(month)}T00:00`);
 
-  const [pkgs, pays, lessons, students, people, rates] = await Promise.all([
+  const [pkgs, pays, lessons, students, people, nbu] = await Promise.all([
     supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, paid_lessons, status, valid_until').returns<FinPkg[]>(),
     supabase.from('student_payments').select('package_id, amount, currency').returns<FinPay[]>(),
     supabase.from('lessons').select('package_id, duration_min').eq('kind', 'individual').in('status', ['done', 'no_show', 'late_cancel'])
@@ -29,27 +31,23 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     supabase.from('profiles').select('id, full_name'),
     nbuRates(),
   ]);
-  const fin = computeFinance(pkgs.data ?? [], pays.data ?? [], lessons.data ?? []);
+  const fin = computeFinance(pkgs.data ?? [], pays.data ?? [], lessons.data ?? [], nbu.rates);
   const stu = new Map((students.data ?? []).map((s) => [s.id, s]));
   const nameOf = new Map((people.data ?? []).map((p) => [p.id, p.full_name]));
   const months: string[] = [];
   const cur = new Date(currentMonthStart() + 'T00:00:00Z');
   for (let i = 0; i < 12; i++) months.push(new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() - i, 1)).toISOString().slice(0, 10));
   const monthName = fmtMonth(month, profile.locale);
+  const rate = fmtN(nbu.rates.EUR);
+  const recordedCount = fin.rows.filter((r) => !r.estimate).length;
 
-  const MoneyLines = ({ m, big = false }: { m: Money; big?: boolean }) => {
-    const entries = Object.entries(m).filter(([, v]) => v > 0);
-    if (!entries.length) return <div className={big ? 'big' : ''}>0</div>;
-    return (
-      <div className="stack" style={{ gap: 2 }}>
-        {entries.map(([c, v]) => <div key={c} className={big ? 'big' : ''}>{fmtMoney(v, c)}</div>)}
-      </div>
-    );
-  };
-  const uahLine = (m: Money) => {
-    const v = inUah(m, rates);
-    return v != null && Object.keys(m).some((c) => c !== 'UAH') ? <div className="muted" style={{ fontSize: 14 }}>≈ {fmtMoney(v)} {t('finAtNbu')}</div> : null;
-  };
+  const Big = ({ s }: { s: Split }) => (
+    <>
+      <div className="big">{eur(s.total, 0)}</div>
+      <div className="muted" style={{ fontSize: 14 }}>≈ {fmtMoney(Math.round(s.total * nbu.rates.EUR))} {t(nbu.live ? 'finAtNbu' : 'finAtFallback', { rate })}</div>
+      <div style={{ fontSize: 14, marginTop: 6 }}>{t('finSplit', { rec: eur(s.recorded, 0), est: eur(s.estimate, 0) })}</div>
+    </>
+  );
 
   return (
     <Shell profile={profile} t={t} active="/school/finance">
@@ -64,28 +62,30 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       <div className="grid" style={{ marginBottom: 16 }}>
         <section className="card">
           <div className="muted">{t('finRevenue', { month: monthName })}</div>
-          <MoneyLines m={fin.revenue} big />
-          {uahLine(fin.revenue)}
+          <Big s={fin.revenue} />
           <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finRevenueHint')}</p>
         </section>
         <section className="card">
           <div className="muted">{t('finUnearned')}</div>
-          <MoneyLines m={fin.unearned} big />
-          {uahLine(fin.unearned)}
+          <Big s={fin.unearned} />
           <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finUnearnedHint')}</p>
         </section>
-        {Object.values(fin.receivable).some((v) => v > 0) && (
+        {fin.toPay > 0 && (
           <section className="card">
-            <div className="muted">{t('finReceivable')}</div>
-            <MoneyLines m={fin.receivable} big />
-            <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finReceivableHint')}</p>
+            <div className="muted">{t('finToPay')}</div>
+            <div className="big">{eur(fin.toPay, 0)}</div>
+            {fin.receivable > 0 && <div style={{ fontSize: 14 }}>{t('finReceivableLine', { sum: eur(fin.receivable, 0) })}</div>}
+            <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finToPayHint')}</p>
           </section>
         )}
       </div>
 
       <section className="card attention" style={{ marginBottom: 16 }}>
         <strong>{t('finCoverageTitle')}</strong>
-        <span>{t('finCoverage', { month: monthName, all: fmtN(fin.coverage.monthUnitsAll), priced: fmtN(fin.coverage.monthUnitsPriced), paid: fin.rows.length, unpaid: fin.unpaid.length })}</span>
+        <span>{t('finCoverage', { paid: recordedCount, est: fin.rows.length - recordedCount })}</span>
+        {fin.coverage.noPackageUnits > 0 && (
+          <span>{t('finNoPackage', { units: fmtN(fin.coverage.noPackageUnits), month: monthName, eur: eur(fin.coverage.noPackageEur, 0) })}</span>
+        )}
         <span>{t('finGroupsNote')}</span>
       </section>
 
@@ -106,10 +106,14 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       <td><Link href={`/school/students/${r.pkg.student_id}`}>{s?.full_name ?? '—'}</Link></td>
                       <td>{nameOf.get(s?.teacher_id ?? '') ?? '—'}</td>
                       <td>{fmtN(r.used)} / {r.pkg.lessons_total}{r.pkg.paid_lessons != null ? ` · ${t('paidOf', { paid: r.pkg.paid_lessons, total: r.pkg.lessons_total })}` : ''}</td>
-                      <td>{fmtMoney(r.paid, r.currency)}</td>
-                      <td>{fmtMoney(r.price, r.currency)}</td>
-                      <td>{r.earnedMonth ? `${fmtMoney(r.earnedMonth, r.currency)} · ${fmtN(r.monthUnits)}` : '—'}</td>
-                      <td>{r.unearned ? fmtMoney(r.unearned, r.currency) : '—'}</td>
+                      <td>
+                        {r.estimate
+                          ? <span className="muted">{eur(r.paid)} · {t('finEstimate')}</span>
+                          : <>{eur(r.paid)}{r.paidOrig && r.paidOrig.currency !== 'EUR' && <span className="muted"> · {r.paidOrig.currency === 'mixed' ? '' : fmtMoney(r.paidOrig.amount, r.paidOrig.currency)}</span>}</>}
+                      </td>
+                      <td>{eur(r.price)}</td>
+                      <td>{r.earnedMonth ? `${eur(r.earnedMonth)} · ${fmtN(r.monthUnits)}` : '—'}</td>
+                      <td>{r.unearned ? eur(r.unearned) : '—'}</td>
                     </tr>
                   );
                 })}
@@ -118,24 +122,6 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
           </div>
         )}
       </section>
-
-      {fin.unpaid.length > 0 && (
-        <details className="card">
-          <summary>{t('finUnpaidList', { n: fin.unpaid.length })}</summary>
-          <p className="muted" style={{ fontSize: 14 }}>{t('finUnpaidHint')}</p>
-          <div className="stack" style={{ gap: 6 }}>
-            {fin.unpaid
-              .map((p) => ({ p, s: stu.get(p.student_id) }))
-              .sort((a, b) => (nameOf.get(a.s?.teacher_id ?? '') ?? '').localeCompare(nameOf.get(b.s?.teacher_id ?? '') ?? ''))
-              .map(({ p, s }) => (
-                <span key={p.package_id}>
-                  <Link href={`/school/students/${p.student_id}`}>{s?.full_name ?? '—'}</Link>
-                  <span className="muted"> · {nameOf.get(s?.teacher_id ?? '') ?? '—'} · {fmtN(Number(p.lessons_used))} / {p.lessons_total}</span>
-                </span>
-              ))}
-          </div>
-        </details>
-      )}
     </Shell>
   );
 }
