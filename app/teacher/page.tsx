@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { IconChat } from '@/components/Icons';
 import Shell, { Flash } from '@/components/Shell';
 import GroupLessonCard, { type Member } from '@/components/GroupLessonCard';
 import TodayLessonCard, { type FileRef } from '@/components/TodayLessonCard';
@@ -45,7 +46,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
       .limit(8).returns<LessonDb[]>(),
     supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, schedule_note').eq('status', 'active').order('full_name'),
     theirs(supabase.from('group_overview').select('id, name, members, lessons_total, lessons_done, tz, days, start_time')).eq('active', true).order('name'),
-    supabase.from('package_usage').select('student_id, lessons_left, valid_until, status').in('status', ['active', 'expired']),
+    supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status').in('status', ['active', 'expired']),
     supabase.from('monthly_payouts').select('total, lessons_count, currency').eq('teacher_id', who.id).eq('month', month),
     who.pending ? Promise.resolve({ data: [] as PayLine[] })
       : supabase.from('lesson_pay')
@@ -268,30 +269,43 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
           <div className="card">
             <h2 style={{ marginTop: 0 }}>{t('myStudents')} · {myStudents.length}</h2>
             {myStudents.length === 0 && <p className="muted" style={{ margin: 0 }}>{t('nothingHere')}</p>}
-            <div className="side-students">
+            <div className="my-students">
               {myStudents.map((s) => {
                 const p = pkgByStudent.get(s.id);
                 const sub = [s.level, s.schedule_note].filter(Boolean).join(' · ');
+                const ending = !!p && (p.lessons_left <= 2 || p.status === 'expired');
+                const used = p ? Math.min(Number(p.lessons_used), p.lessons_total) : 0;
                 return (
-                  <div key={s.id} className="side-student">
-                    <span className="who">
-                      <Link href={`/teacher/students/${s.id}${q ? `?${q}` : ''}`} className="name">{s.full_name}</Link>
-                      {sub && <span className="sub" title={sub}>{sub}</span>}
-                    </span>
-                    {who.pending ? (
-                      <span className="link-btn off" title={t('chatAfterSignIn', { name: who.name })}>{t('write')}</span>
+                  <div key={s.id} className="ms-row">
+                    <div className="ms-top">
+                      <div className="ms-who">
+                        <Link href={`/teacher/students/${s.id}${q ? `?${q}` : ''}`} className="ms-name">{s.full_name}</Link>
+                        {sub && <span className="ms-sub" title={sub}>{sub}</span>}
+                      </div>
+                      {who.pending ? (
+                        <span className="ms-chat off" title={t('chatAfterSignIn', { name: who.name })}><IconChat size={16} /></span>
+                      ) : (
+                        <form action={openChat}>
+                          <input type="hidden" name="kind" value="direct" />
+                          <input type="hidden" name="student_id" value={s.id} />
+                          <input type="hidden" name="teacher_id" value={who.id} />
+                          <button type="submit" className="ms-chat" title={t('write')} aria-label={`${t('write')}: ${s.full_name}`}><IconChat size={16} /></button>
+                        </form>
+                      )}
+                    </div>
+                    {p ? (
+                      <>
+                        <div className={`ms-bar ${ending ? 'ending' : ''}`} aria-hidden="true">
+                          <span style={{ width: `${(used / Math.max(p.lessons_total, 1)) * 100}%` }} />
+                        </div>
+                        <div className={`ms-state ${ending ? 'ending' : ''}`} title={p.status === 'expired' ? t('pkgSpeedUp') : undefined}>
+                          {t('msLeftOf', { n: p.lessons_left, total: p.lessons_total })}
+                          {p.valid_until ? ` · ${t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}` : ''}
+                        </div>
+                      </>
                     ) : (
-                      <form action={openChat}>
-                        <input type="hidden" name="kind" value="direct" />
-                        <input type="hidden" name="student_id" value={s.id} />
-                        <input type="hidden" name="teacher_id" value={who.id} />
-                        <Submit className="link-btn">{t('write')}</Submit>
-                      </form>
+                      <div className="ms-state none">{t('msNoPackage')}</div>
                     )}
-                    <span className={`pill ${p ? (p.lessons_left <= 2 || p.status === 'expired' ? 'warn' : '') : 'warn'}`}
-                      title={p?.status === 'expired' ? t('pkgSpeedUp') : undefined}>
-                      {p ? `${t('lessonsLeft', { n: p.lessons_left })}${p.valid_until ? ` · ${t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}` : ''}` : t('noPackage')}
-                    </span>
                   </div>
                 );
               })}

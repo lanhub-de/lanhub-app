@@ -77,6 +77,8 @@ const uk = {
   lessonsLeft: 'лишилось {n}',
   validUntil: 'діє до {date}',
   noPackage: 'немає активного пакета',
+  msLeftOf: 'Лишилось {n} з {total}',
+  msNoPackage: 'Немає активного пакета',
   pkgMonthOver: 'термін минув {date}',
   pkgSpeedUp: 'Місяць пакета минув: варто пришвидшитись. Заняття й далі рахуються з нього.',
   // school
@@ -838,6 +840,8 @@ const en: typeof uk = {
   lessonsLeft: '{n} left',
   validUntil: 'valid until {date}',
   noPackage: 'no active package',
+  msLeftOf: '{n} of {total} left',
+  msNoPackage: 'No active package',
   pkgMonthOver: 'month over {date}',
   pkgSpeedUp: 'The package month is over: time to speed up. Lessons still count from it.',
   notRenewed: 'Package over, not renewed',
