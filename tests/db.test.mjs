@@ -1550,3 +1550,16 @@ test('a teacher fills in an empty level of her own student, but cannot change on
     `insert into public.students (full_name, teacher_id) values ('Чужий', $1) returning id`, [ids.owner]);
   await assert.rejects(rows(ids.toma, `select public.teacher_set_level($1, 'A2')`, [other.id]));
 });
+
+test('a speaking club is marked held only with how many people came', async () => {
+  const [club] = await rows(ids.owner,
+    `insert into public.groups (name, kind, teacher_id) values ('Sprachclub test', 'club', $1) returning id`, [ids.toma]);
+  const [l] = await rows(ids.toma,
+    `insert into public.lessons (teacher_id, group_id, starts_at, status)
+     values ($1, $2, now() - interval '2 hours', 'scheduled') returning id, kind`, [ids.toma, club.id]);
+  assert.equal(l.kind, 'club');
+  await assert.rejects(rows(ids.toma, `update public.lessons set status = 'done' where id = $1`, [l.id]));
+  await rows(ids.toma, `update public.lessons set status = 'done', attendance = 6 where id = $1`, [l.id]);
+  const [after] = await rows(ids.toma, 'select status, attendance from public.lessons where id = $1', [l.id]);
+  assert.deepEqual([after.status, after.attendance], ['done', 6]);
+});

@@ -24,6 +24,7 @@ export default function GroupLessonCard({
   userId?: string; school?: boolean; materials?: FileRef[]; library?: FileRef[];
 }) {
   const pl = lesson.program_lessons;
+  const club = lesson.kind === 'club';
   const held = ['done', 'no_show', 'late_cancel'].includes(lesson.status);
   const present = members.filter((m) => !absent.has(m.student_id)).length;
   const homework = lesson.homework_url ?? pl?.homework_url;
@@ -165,12 +166,20 @@ export default function GroupLessonCard({
             </details>
           )}
           {lesson.status !== 'done' && (
-            <form action={setLessonStatus}>
+            <form action={setLessonStatus} className={club ? 'row club-done' : undefined}>
               <input type="hidden" name="id" value={lesson.id} />
               <input type="hidden" name="status" value="done" />
               <input type="hidden" name="return_to" value={returnTo} />
+              {club && (
+                <label className="club-count">{t('clubHowMany')}
+                  <input name="attendance" type="number" min={0} max={200} required inputMode="numeric" />
+                </label>
+              )}
               <Submit className="primary">{t('markDone')}</Submit>
             </form>
+          )}
+          {club && lesson.status === 'done' && lesson.attendance != null && (
+            <span className="pill ok">{t('clubCame', { n: lesson.attendance })}</span>
           )}
           <form action={setLessonStatus} className="row">
             <input type="hidden" name="id" value={lesson.id} />

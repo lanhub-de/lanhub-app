@@ -3,7 +3,7 @@
 import type { LessonView } from '@/components/LessonRow';
 
 export const LESSON_SELECT =
-  'id, starts_at, duration_min, status, kind, zoom_url, teacher_id, group_id, student_id, recording_url, homework_url, note, homework_text, students!lessons_student_id_fkey(full_name, level, zoom_url), groups!lessons_group_id_fkey(name, level, tz, zoom_url), profiles!lessons_teacher_id_fkey(full_name), pending_teacher, invites!lessons_pending_teacher_fkey(full_name), program_lessons(n, title, topic, homework_url, vocab_url, slides_url, teacher_note), lesson_pay!lesson_pay_lesson_id_fkey(amount), created_by, created_at, lesson_moves(from_at, day_changed, late, moved_at, from_min, to_min)';
+  'id, starts_at, duration_min, status, kind, attendance, zoom_url, teacher_id, group_id, student_id, recording_url, homework_url, note, homework_text, students!lessons_student_id_fkey(full_name, level, zoom_url), groups!lessons_group_id_fkey(name, level, tz, zoom_url), profiles!lessons_teacher_id_fkey(full_name), pending_teacher, invites!lessons_pending_teacher_fkey(full_name), program_lessons(n, title, topic, homework_url, vocab_url, slides_url, teacher_note), lesson_pay!lesson_pay_lesson_id_fkey(amount), created_by, created_at, lesson_moves(from_at, day_changed, late, moved_at, from_min, to_min)';
 
 export type ProgramLessonInfo = {
   n: number; title: string; topic: string | null; homework_url: string | null; vocab_url: string | null;
@@ -13,7 +13,7 @@ export type ProgramLessonInfo = {
 export type LessonDb = {
   id: string; starts_at: string; duration_min: number; status: string; kind: string; zoom_url: string | null; teacher_id: string;
   group_id?: string | null; student_id?: string | null; recording_url?: string | null; homework_url?: string | null;
-  note?: string | null; homework_text?: string | null;
+  note?: string | null; homework_text?: string | null; attendance?: number | null;
   program_lessons?: ProgramLessonInfo | null;
   students: { full_name: string; level: string | null; zoom_url?: string | null } | null;
   groups: { name: string; level: string | null; tz?: string; zoom_url?: string | null } | null;

@@ -728,3 +728,8 @@ a.insta:hover { text-decoration: underline; color: #6b2a5e; }
 .level-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .level-row .level-name { font-weight: 700; min-width: 120px; }
 .level-row input[name="level"] { width: 120px; }
+
+/* speaking club: how many came, asked when marking it held */
+.club-done { align-items: flex-end; gap: 8px; flex-wrap: wrap; }
+.club-count { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+.club-count input { width: 110px; }

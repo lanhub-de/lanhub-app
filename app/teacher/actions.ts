@@ -20,8 +20,12 @@ export async function setLessonStatus(formData: FormData) {
   const status = String(formData.get('status'));
   const returnTo = String(formData.get('return_to') || '/teacher');
   if (!STATUSES.includes(status)) return back(returnTo, 'Unknown status');
+  // a speaking club is marked held with how many people came
+  const raw = formData.get('attendance');
+  const attendance = raw == null || String(raw).trim() === '' ? undefined : Math.round(Number(raw));
+  if (attendance !== undefined && (!Number.isFinite(attendance) || attendance < 0 || attendance > 200)) return back(returnTo, 'Check the number of people');
   const supabase = await supabaseServer();
-  const { error } = await supabase.from('lessons').update({ status }).eq('id', id);
+  const { error } = await supabase.from('lessons').update(attendance !== undefined ? { status, attendance } : { status }).eq('id', id);
   back(returnTo, error?.message);
 }
 

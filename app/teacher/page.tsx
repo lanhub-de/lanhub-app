@@ -46,7 +46,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
       .gte('starts_at', ago30).lt('starts_at', startToday.toISOString()).order('starts_at', { ascending: false })
       .limit(8).returns<LessonDb[]>(),
     supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, schedule_note').eq('status', 'active').order('full_name'),
-    theirs(supabase.from('group_overview').select('id, name, members, lessons_total, lessons_done, tz, days, start_time')).eq('active', true).order('name'),
+    theirs(supabase.from('group_overview').select('id, name, kind, members, lessons_total, lessons_done, tz, days, start_time')).eq('active', true).order('name'),
     supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status').in('status', ['active', 'expired']),
     supabase.from('monthly_payouts').select('total, lessons_count, currency').eq('teacher_id', who.id).eq('month', month),
     who.pending ? Promise.resolve({ data: [] as PayLine[] })
@@ -121,6 +121,15 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
   const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
   const pkgByStudent = packagesByStudent(packages.data);
+  // students with lessons left but nothing in the last or next two weeks: the
+  // teacher writes to them and offers to finish the package
+  const ago14 = new Date(now.getTime() - 14 * 864e5).toISOString();
+  const { data: nearRows } = myStudents.length
+    ? await theirs(supabase.from('lessons').select('student_id').in('student_id', myStudents.map((s) => s.id))
+        .neq('status', 'cancelled').gte('starts_at', ago14).lte('starts_at', in14))
+    : { data: [] as { student_id: string | null }[] };
+  const near = new Set((nearRows ?? []).map((r) => r.student_id));
+  const idle = myStudents.filter((s) => Number(pkgByStudent.get(s.id)?.lessons_left ?? 0) > 0 && !near.has(s.id));
   const payRow = pay.data?.[0];
   // this month's pay, one line per student or group: "Наталя · A2 · 3 × 450"
   const byWho = new Map<string, { n: number; sum: number; rate: Set<number> }>();
@@ -271,6 +280,12 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                   <span>{c.last_body}</span>
                 </Link>
               ))}
+              {idle.slice(0, 4).map((s) => (
+                <Link key={s.id} href={`/teacher/students/${s.id}${q ? `?${q}` : ''}`} className="notice">
+                  <strong>{t('idleTitle', { name: s.full_name, n: String(pkgByStudent.get(s.id)?.lessons_left ?? '').replace('.', ',') })}</strong>
+                  <span>{t('idleHint')}</span>
+                </Link>
+              ))}
               {homeworkCount > 0 && (
                 <Link href={`/teacher/homework${q ? `?${q}` : ''}`} className="notice">
                   <strong>{t('hwToCheck')}: {homeworkCount}</strong>
@@ -337,14 +352,16 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                 {groups.data!.map((g) => {
                   const next = (ahead.data ?? []).find((l) => l.group_id === g.id && l.status === 'scheduled');
                   const open = (unmarked.data ?? []).filter((l) => l.group_id === g.id).length;
-                  const total = Number(g.lessons_total) || 0, done = Number(g.lessons_done) || 0;
+                  const club = g.kind === 'club';
+                  // a club has no flow to finish: no bar, the held count stays in the line below
+                  const total = club ? 0 : Number(g.lessons_total) || 0, done = Number(g.lessons_done) || 0;
                   return (
                     <div key={g.id} className="ms-row">
                       <div className="ms-top">
                         <div className="ms-who">
                           <Link href={`/groups/${g.id}`} className="ms-name">{g.name}</Link>
                           <span className="ms-sub">
-                            {t('grpMembers', { n: g.members ?? 0 })}{next ? ` · ${t('grpNext', { date: fmtDateTime(next.starts_at, profile.locale) })}` : ''}
+                            {club ? t('grpClub') : t('grpMembers', { n: g.members ?? 0 })}{next ? ` · ${t('grpNext', { date: fmtDateTime(next.starts_at, profile.locale) })}` : ''}
                           </span>
                         </div>
                       </div>
@@ -352,7 +369,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                         <div className="ms-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (done / total) * 100)}%` }} /></div>
                       )}
                       <div className={`ms-state ${open ? 'none' : ''}`}>
-                        {total > 0 ? t('grpDone', { done, total }) : ''}
+                        {total > 0 ? t('grpDone', { done, total }) : club ? t('grpClubHeld', { n: done }) : ''}
                         {open ? `${total > 0 ? ' · ' : ''}${t('grpUnmarked', { n: open })}` : ''}
                       </div>
                     </div>
