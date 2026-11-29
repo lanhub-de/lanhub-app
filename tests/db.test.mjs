@@ -552,6 +552,17 @@ test('a finished group continues into the next flow with the same people and tim
 // ---------------------------------------------------------------------------
 // Students and their course page
 // ---------------------------------------------------------------------------
+test('while student sign-in is closed, signing in with a card email creates no account', async () => {
+  await rows(ids.manager, `update public.students set email = 'closed@example.com' where id = $1`, [ids.marco]);
+  const { rows: [u] } = await db.query('select gen_random_uuid() as id');
+  await db.query(`insert into auth.users (id, email) values ($1, 'closed@example.com')`, [u.id]);
+  assert.equal((await db.query('select * from public.profiles where id = $1', [u.id])).rows.length, 0);
+  await rows(ids.manager, `update public.students set email = null where id = $1`, [ids.marco]);
+  // only the owner can open it
+  await assert.rejects(rows(ids.manager, `insert into public.school_settings (key, value) values ('student_signin', 'true')`));
+  await rows(ids.owner, `insert into public.school_settings (key, value) values ('student_signin', 'true')`);
+});
+
 test('a group student signs in with the email on their card and sees only their course', async () => {
   await rows(ids.manager, `update public.students set email = 'sarah@example.com' where id = $1`, [ids.sarah]);
   const { rows: [u] } = await db.query('select gen_random_uuid() as id');
