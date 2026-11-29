@@ -1532,9 +1532,17 @@ test('Instagram nicknames: the owner and managers see and write them, teachers a
 test('a teacher fills in an empty level of her own student, but cannot change one', async () => {
   const [s] = await rows(ids.manager,
     `insert into public.students (full_name, teacher_id) values ('Без рівня', $1) returning id`, [ids.toma]);
+  // a lesson held before the level is known is paid 0 ...
+  const [l] = await rows(ids.toma,
+    `insert into public.lessons (teacher_id, student_id, starts_at, status)
+     values ($1, $2, now() - interval '3 hours', 'done') returning id`, [ids.toma, s.id]);
+  const pay = async () => Number((await rows(ids.toma, 'select amount from public.lesson_pay where lesson_id = $1', [l.id]))[0].amount);
+  assert.equal(await pay(), 0);
   await rows(ids.toma, `select public.teacher_set_level($1, ' B1 ')`, [s.id]);
   const [after] = await rows(ids.manager, 'select level from public.students where id = $1', [s.id]);
   assert.equal(after.level, 'B1');
+  // ... and is paid at the B1 rate once the level is filled in
+  assert.equal(await pay(), 520);
   // already set: only the school changes it
   await assert.rejects(rows(ids.toma, `select public.teacher_set_level($1, 'C1')`, [s.id]));
   // not her student
