@@ -312,6 +312,38 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
             </div>
           </div>
 
+          {(groups.data ?? []).length > 0 && (
+            <div className="card">
+              <h2 style={{ marginTop: 0 }}>{t('myGroups')} · {groups.data!.length}</h2>
+              <div className="my-students">
+                {groups.data!.map((g) => {
+                  const next = (ahead.data ?? []).find((l) => l.group_id === g.id && l.status === 'scheduled');
+                  const open = (unmarked.data ?? []).filter((l) => l.group_id === g.id).length;
+                  const total = Number(g.lessons_total) || 0, done = Number(g.lessons_done) || 0;
+                  return (
+                    <div key={g.id} className="ms-row">
+                      <div className="ms-top">
+                        <div className="ms-who">
+                          <Link href={`/groups/${g.id}`} className="ms-name">{g.name}</Link>
+                          <span className="ms-sub">
+                            {t('grpMembers', { n: g.members ?? 0 })}{next ? ` · ${t('grpNext', { date: fmtDateTime(next.starts_at, profile.locale) })}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                      {total > 0 && (
+                        <div className="ms-bar" aria-hidden="true"><span style={{ width: `${Math.min(100, (done / total) * 100)}%` }} /></div>
+                      )}
+                      <div className={`ms-state ${open ? 'none' : ''}`}>
+                        {total > 0 ? t('grpDone', { done, total }) : ''}
+                        {open ? `${total > 0 ? ' · ' : ''}${t('grpUnmarked', { n: open })}` : ''}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <Link href={`/teacher/homework${q ? `?${q}` : ''}`} className="card hw-tile">
             <span>
               <strong>{t('hwToCheck')}</strong>
@@ -345,17 +377,6 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
             )}
           </div>}
 
-          {(groups.data ?? []).length > 0 && (
-            <div className="card">
-              <h2 style={{ marginTop: 0 }}>{t('myGroups')}</h2>
-              {groups.data!.map((g) => (
-                <Link key={g.id} href={`/groups/${g.id}`} className="spread" style={{ padding: '8px 0', borderBottom: '1px solid var(--sand)', color: 'var(--ink)', textDecoration: 'none' }}>
-                  <span style={{ fontWeight: 600 }}>{g.name}</span>
-                  <span className="muted" style={{ fontSize: 13 }}>{g.lessons_done}/{g.lessons_total} · {g.members}</span>
-                </Link>
-              ))}
-            </div>
-          )}
         </aside>
       </div>
     </Shell>
