@@ -73,7 +73,10 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   // the package table, grouped by teacher (alphabetically), students alphabetically inside
   const noTeacher = t('finNoTeacher');
   const groupsMap = new Map<string, typeof fin.rows>();
+  // finished packages stay in the totals but not in the table
+  const finishedCount = fin.rows.filter((r) => r.pkg.status === 'finished').length;
   for (const r of fin.rows) {
+    if (r.pkg.status === 'finished') continue;
     const name = nameOf.get(stu.get(r.pkg.student_id)?.teacher_id ?? '') ?? noTeacher;
     groupsMap.set(name, [...(groupsMap.get(name) ?? []), r]);
   }
@@ -181,7 +184,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>{t('finByPackage')}</h2>
-        {fin.rows.length === 0 ? <p className="muted">{t('nothingHere')}</p> : (
+        {finishedCount > 0 && <p className="muted" style={{ marginTop: -6, fontSize: 13 }}>{t('finFinishedHidden', { n: finishedCount })}</p>}
+        {byTeacher.length === 0 ? <p className="muted">{t('nothingHere')}</p> : (
           <>
             <div className="fin-jump">
               {byTeacher.map((g, i) => <a key={g.name} href={`#fin-t${i}`} className="pill">{g.name} · {g.rows.length}</a>)}

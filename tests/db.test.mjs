@@ -275,7 +275,7 @@ test('force majeure extends the package by a week', async () => {
   assert.equal(p.extra_days, 7);
 });
 
-test('a package past its month still counts (students stretch it), a valid package goes first', async () => {
+test('a package past its month still counts (students stretch it) and is used up before a newer one', async () => {
   const [ostap] = await rows(ids.manager,
     `insert into public.students (full_name, level, teacher_id) values ('Остап', 'B1', $1) returning id`, [ids.toma]);
   const [pkg] = await rows(ids.manager,
@@ -293,13 +293,17 @@ test('a package past its month still counts (students stretch it), a valid packa
   // the manager still sees the student among those to renew
   const nr = await rows(ids.manager, 'select full_name from public.students_not_renewed order by full_name');
   assert.ok(nr.map((r) => r.full_name).includes('Остап'));
-  // once a new package is bought, the valid one is used first
+  // a new package is bought: the old one is still used up first, then the new one starts
   const [fresh] = await rows(ids.manager,
     `insert into public.packages (student_id, lessons_total) values ($1, 8) returning id`, [ostap.id]);
-  const [next] = await rows(ids.toma,
+  const lesson = async (ago) => (await rows(ids.toma,
     `insert into public.lessons (teacher_id, student_id, starts_at, status)
-     values ($1, $2, now() - interval '1 day', 'done') returning package_id`, [ids.toma, ostap.id]);
-  assert.equal(next.package_id, fresh.id);
+     values ($1, $2, now() - $3::interval, 'done') returning package_id`, [ids.toma, ostap.id, ago]))[0].package_id;
+  assert.equal(await lesson('1 day'), pkg.id);
+  assert.equal(await lesson('20 hours'), pkg.id);
+  assert.equal(await lesson('10 hours'), fresh.id);
+  const [old] = await rows(ids.manager, 'select status from public.packages where id = $1', [pkg.id]);
+  assert.equal(old.status, 'finished');
 });
 
 // --- Rate rules from the September list ----------------------------------
