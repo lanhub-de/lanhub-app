@@ -149,21 +149,6 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
 
       <div className="cabinet">
         <section className="stack cabinet-main">
-          {noLevel.length > 0 && (
-            <div className="card attention level-missing">
-              <strong>{t('levelMissingTitle')}</strong>
-              <span>{t('levelMissingHint')}</span>
-              {noLevel.map((s) => (
-                <form key={s.id} action={setStudentLevel} className="level-row">
-                  <input type="hidden" name="student_id" value={s.id} />
-                  <input type="hidden" name="return_to" value={`/teacher${q ? `?${q}` : ''}`} />
-                  <span className="level-name">{s.full_name}</span>
-                  <input name="level" required maxLength={20} placeholder="A2, B1…" aria-label={`${t('level')}: ${s.full_name}`} />
-                  <Submit className="small primary">{t('save')}</Submit>
-                </form>
-              ))}
-            </div>
-          )}
           <div className="spread" style={{ alignItems: 'center' }}>
             <div>
               <h1 style={{ margin: 0 }}>{who.viewing ? t('cabinetTitle', { name: who.name }) : t('todayHeading')}</h1>
@@ -183,6 +168,21 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                 school={profile.role === 'owner' || profile.role === 'head_teacher'} />
             </span>
           </div>
+          {noLevel.length > 0 && (
+            <div className="card attention level-missing">
+              <strong>{t('levelMissingTitle')}</strong>
+              <span>{t('levelMissingHint')}</span>
+              {noLevel.map((s) => (
+                <form key={s.id} action={setStudentLevel} className="level-row">
+                  <input type="hidden" name="student_id" value={s.id} />
+                  <input type="hidden" name="return_to" value={`/teacher${q ? `?${q}` : ''}`} />
+                  <span className="level-name">{s.full_name}</span>
+                  <input name="level" required maxLength={20} placeholder="A2, B1…" aria-label={`${t('level')}: ${s.full_name}`} />
+                  <Submit className="small primary">{t('save')}</Submit>
+                </form>
+              ))}
+            </div>
+          )}
 
           {(unmarked.data?.length ?? 0) > 0 && (
             <div className="stack">
