@@ -1528,3 +1528,17 @@ test('Instagram nicknames: the owner and managers see and write them, teachers a
   await rows(ids.manager, `update public.student_instagram set handle = 'ira_de' where student_id = $1`, [stu.id]);
   assert.equal((await rows(ids.manager, 'select handle from public.student_instagram where student_id = $1', [stu.id]))[0].handle, 'ira_de');
 });
+
+test('a teacher fills in an empty level of her own student, but cannot change one', async () => {
+  const [s] = await rows(ids.manager,
+    `insert into public.students (full_name, teacher_id) values ('Без рівня', $1) returning id`, [ids.toma]);
+  await rows(ids.toma, `select public.teacher_set_level($1, ' B1 ')`, [s.id]);
+  const [after] = await rows(ids.manager, 'select level from public.students where id = $1', [s.id]);
+  assert.equal(after.level, 'B1');
+  // already set: only the school changes it
+  await assert.rejects(rows(ids.toma, `select public.teacher_set_level($1, 'C1')`, [s.id]));
+  // not her student
+  const [other] = await rows(ids.manager,
+    `insert into public.students (full_name, teacher_id) values ('Чужий', $1) returning id`, [ids.owner]);
+  await assert.rejects(rows(ids.toma, `select public.teacher_set_level($1, 'A2')`, [other.id]));
+});

@@ -722,3 +722,9 @@ a.insta:hover { text-decoration: underline; color: #6b2a5e; }
 .fin-jump a.pill:hover { background: var(--rose); color: var(--red-deep); }
 .fin-table tr.fin-group td { background: var(--sand); font-weight: 700; padding-top: 9px; padding-bottom: 9px; }
 .fin-table tr.fin-group { scroll-margin-top: 80px; }
+
+/* teacher cabinet: students with no level */
+.level-missing { gap: 8px; }
+.level-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.level-row .level-name { font-weight: 700; min-width: 120px; }
+.level-row input[name="level"] { width: 120px; }

@@ -348,3 +348,21 @@ export async function renameStudent(formData: FormData) {
   const err = await renameOne(supabase, sid, String(formData.get('first_name') ?? ''), String(formData.get('last_name') ?? ''));
   back(returnTo, err ?? undefined);
 }
+
+// A student's level when the school has not set one: the teacher fills it in
+// (only an empty level; the database checks it). The owner or a manager
+// looking at the cabinet sets it directly.
+export async function setStudentLevel(formData: FormData) {
+  const sid = String(formData.get('student_id'));
+  const level = String(formData.get('level') || '').trim().slice(0, 20);
+  const returnTo = String(formData.get('return_to') || '/teacher');
+  if (!level) return back(returnTo, 'Enter a level');
+  const supabase = await supabaseServer();
+  const { data: { user } } = await supabase.auth.getUser();
+  const { data: me } = await supabase.from('profiles').select('role').eq('id', user?.id ?? '').maybeSingle();
+  const school = !!me && ['owner', 'head_teacher', 'manager'].includes(me.role);
+  const { error } = school
+    ? await supabase.from('students').update({ level }).eq('id', sid)
+    : await supabase.rpc('teacher_set_level', { sid, lvl: level });
+  back(returnTo, error?.message);
+}

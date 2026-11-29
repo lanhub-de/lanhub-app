@@ -8,6 +8,7 @@ import ScheduleLesson from '@/components/ScheduleLesson';
 import { requireProfile, TEACHING } from '@/lib/session';
 import { currentMonthStart, fmtDate, fmtDateTime, fmtMoney, fmtMonth, kyivLocalToIso, SCHOOL_TZ } from '@/lib/i18n';
 import { openChat } from '@/app/chat/actions';
+import { setStudentLevel } from './actions';
 import { LESSON_SELECT as select, packagesByStudent, teacherPastRule, type LessonDb } from '@/lib/lessons';
 import { asParam, CabinetSwitch, onlyTheirs, whoseCabinet } from '@/lib/cabinet';
 import Submit from '@/components/Submit';
@@ -117,6 +118,8 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
         school={isSchool} />;
 
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
+  // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
+  const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
   const pkgByStudent = packagesByStudent(packages.data);
   const payRow = pay.data?.[0];
   // this month's pay, one line per student or group: "Наталя · A2 · 3 × 450"
@@ -146,6 +149,21 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
 
       <div className="cabinet">
         <section className="stack cabinet-main">
+          {noLevel.length > 0 && (
+            <div className="card attention level-missing">
+              <strong>{t('levelMissingTitle')}</strong>
+              <span>{t('levelMissingHint')}</span>
+              {noLevel.map((s) => (
+                <form key={s.id} action={setStudentLevel} className="level-row">
+                  <input type="hidden" name="student_id" value={s.id} />
+                  <input type="hidden" name="return_to" value={`/teacher${q ? `?${q}` : ''}`} />
+                  <span className="level-name">{s.full_name}</span>
+                  <input name="level" required maxLength={20} placeholder="A2, B1…" aria-label={`${t('level')}: ${s.full_name}`} />
+                  <Submit className="small primary">{t('save')}</Submit>
+                </form>
+              ))}
+            </div>
+          )}
           <div className="spread" style={{ alignItems: 'center' }}>
             <div>
               <h1 style={{ margin: 0 }}>{who.viewing ? t('cabinetTitle', { name: who.name }) : t('todayHeading')}</h1>
