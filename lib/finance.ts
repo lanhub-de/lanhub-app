@@ -94,8 +94,11 @@ export function computeFinance(
     const monthUnits = monthUnitsBy.get(pkg.package_id) ?? 0;
     const earnedTotal = used * price;
 
+    // a package closed by hand with lessons left (the student stopped coming)
+    // keeps its money: nothing is unearned and no teacher pay is ahead
+    const closed = pkg.status === 'finished';
     // teachers' pay still ahead for lessons already paid for
-    const aheadPaid = Math.max(0, covers - used);
+    const aheadPaid = closed ? 0 : Math.max(0, covers - used);
     let reserve: number | null = 0;
     if (aheadPaid > 0) {
       const rate = s?.teacher_id ? individualRate(teacherRates, {
@@ -108,7 +111,7 @@ export function computeFinance(
     const row: FinRow = {
       pkg, estimate, paid: r2(paid), price: r2(price), used, monthUnits,
       earnedMonth: r2(monthUnits * price),
-      unearned: r2(Math.max(0, paid - earnedTotal)),
+      unearned: closed ? 0 : r2(Math.max(0, paid - earnedTotal)),
       receivable: r2(Math.max(0, earnedTotal - paid)),
       toPay: r2(Math.max(0, pkg.lessons_total - covers) * price),
       reserveUah: reserve,
