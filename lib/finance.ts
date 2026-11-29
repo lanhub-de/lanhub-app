@@ -150,3 +150,48 @@ export async function nbuRates(): Promise<{ rates: Rates; live: boolean }> {
     return { rates: FALLBACK_RATES, live: false };
   }
 }
+
+// ---------------------------------------------------------------------------
+// Net income for a month: what is left of the month's revenue after the
+// teachers' pay for that month, the fixed costs, tax and the card commission.
+// ---------------------------------------------------------------------------
+export const GROUP_FLOW_EUR = 139; // one student, one flow of 8 lessons
+export const GROUP_FLOW_LESSONS = 8;
+export const DIAGNOSTIC_UAH = 500;
+export const TAX_RATE = 0.06; // 5% single tax + 1% military levy
+export const COMMISSION_RATE = 0.02;
+export type Cost = { label: string; uah: number };
+export const DEFAULT_COSTS: Cost[] = [
+  { label: 'Менеджерки', uah: 37000 },
+  { label: 'Маркетинг', uah: 8000 },
+  { label: 'Агата', uah: 8000 },
+];
+
+// The month's own list, else the latest earlier one, else the defaults.
+export function costsFor(month: string, saved: { key: string; value: unknown }[]): { costs: Cost[]; from: string | null } {
+  const lists = saved
+    .filter((s) => s.key.startsWith('costs:') && s.key.slice(6) <= month)
+    .sort((a, b) => b.key.localeCompare(a.key));
+  if (!lists.length) return { costs: DEFAULT_COSTS, from: null };
+  return { costs: (lists[0].value as Cost[]) ?? [], from: lists[0].key.slice(6) };
+}
+
+export function netIncome(x: {
+  individualEur: number; noPackageEur: number; groupStudentLessons: number; diagnostics: number;
+  teachersUah: number; costs: Cost[]; rates: Rates;
+}) {
+  const eur = (uah: number) => uah / x.rates.EUR;
+  const groups = x.groupStudentLessons * (GROUP_FLOW_EUR / GROUP_FLOW_LESSONS);
+  const diagnostics = eur(x.diagnostics * DIAGNOSTIC_UAH);
+  const revenue = x.individualEur + x.noPackageEur + groups + diagnostics;
+  const teachers = eur(x.teachersUah);
+  const costs = x.costs.map((c) => ({ label: c.label, eur: r2(eur(c.uah)), uah: c.uah }));
+  const fixed = costs.reduce((s, c) => s + c.eur, 0);
+  const tax = revenue * TAX_RATE;
+  const commission = revenue * COMMISSION_RATE;
+  return {
+    revenue: r2(revenue), individual: r2(x.individualEur), noPackage: r2(x.noPackageEur), groups: r2(groups),
+    diagnostics: r2(diagnostics), teachers: r2(teachers), costs, tax: r2(tax), commission: r2(commission),
+    net: r2(revenue - teachers - fixed - tax - commission),
+  };
+}

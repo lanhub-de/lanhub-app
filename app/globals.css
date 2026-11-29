@@ -688,3 +688,10 @@ details.why > summary { display: inline-flex; }
 .pay-due { color: #8a4b00; font-size: 14px; font-weight: 500; }
 .insta { font-size: 13px; font-weight: 500; color: #8a3b7a; text-decoration: none; white-space: nowrap; }
 a.insta:hover { text-decoration: underline; color: #6b2a5e; }
+
+/* net income breakdown on the finance page */
+.fin-break { width: 100%; margin-top: 10px; border-collapse: collapse; font-size: 14px; }
+.fin-break td { padding: 3px 0; border: 0; background: none; }
+.fin-break td:last-child { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.fin-break tr.sub td { color: var(--muted, #6b6b6b); font-size: 13px; padding-left: 10px; }
+.fin-break tr.strong td { font-weight: 700; border-top: 1px solid rgba(0,0,0,.08); padding-top: 6px; }

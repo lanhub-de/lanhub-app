@@ -2,7 +2,8 @@ import Link from 'next/link';
 import Shell from '@/components/Shell';
 import { requireProfile } from '@/lib/session';
 import { currentMonthStart, fmtMoney, fmtMonth, kyivLocalToIso } from '@/lib/i18n';
-import { computeFinance, nbuRates, toUah, type FinLesson, type FinPay, type FinPkg, type FinStudent, type Split } from '@/lib/finance';
+import { computeFinance, costsFor, netIncome, nbuRates, toUah, COMMISSION_RATE, DIAGNOSTIC_UAH, GROUP_FLOW_EUR, TAX_RATE, type FinLesson, type FinPay, type FinPkg, type FinStudent, type Split } from '@/lib/finance';
+import { saveMonthlyCosts } from '../actions';
 import type { RateRow } from '@/lib/rates';
 import Submit from '@/components/Submit';
 
@@ -23,7 +24,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const month = /^\d{4}-\d{2}-01$/.test(sp.month ?? '') ? sp.month! : currentMonthStart();
   const from = kyivLocalToIso(`${month}T00:00`), to = kyivLocalToIso(`${nextMonth(month)}T00:00`);
 
-  const [pkgs, pays, lessons, students, people, teacherRates, owed, nbu] = await Promise.all([
+  const [pkgs, pays, lessons, students, people, teacherRates, owed, groupLessons, members, diags, payouts, settings, nbu] = await Promise.all([
     supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, paid_lessons, status, valid_until').returns<FinPkg[]>(),
     supabase.from('student_payments').select('package_id, amount, currency').returns<FinPay[]>(),
     supabase.from('lessons').select('package_id, duration_min').eq('kind', 'individual').in('status', ['done', 'no_show', 'late_cancel'])
@@ -34,6 +35,11 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     // teachers' pay for lessons already held that is not marked paid yet
     supabase.from('monthly_payouts').select('month, total, currency, review_status').neq('review_status', 'paid')
       .returns<{ month: string; total: number | string; currency: string; review_status: string }[]>(),
+    supabase.from('lessons').select('group_id').eq('kind', 'group').eq('status', 'done').gte('starts_at', from).lt('starts_at', to),
+    supabase.from('group_members').select('group_id'),
+    supabase.from('lessons').select('id', { count: 'exact', head: true }).eq('kind', 'diagnostic').eq('status', 'done').gte('starts_at', from).lt('starts_at', to),
+    supabase.from('monthly_payouts').select('total, currency').eq('month', month).returns<{ total: number | string; currency: string }[]>(),
+    supabase.from('school_settings').select('key, value').like('key', 'costs:%'),
     nbuRates(),
   ]);
   const fin = computeFinance(pkgs.data ?? [], pays.data ?? [], lessons.data ?? [], nbu.rates,
@@ -43,6 +49,18 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const owedUah = [...owedByMonth.values()].reduce((a, b) => a + b, 0);
   const setAsideUah = owedUah + fin.reserve.uah;
   const ownFromUnearned = Math.max(0, fin.unearned.total - fin.reserve.eur);
+
+  // net income for the month
+  const membersOf = new Map<string, number>();
+  for (const m of members.data ?? []) membersOf.set(m.group_id, (membersOf.get(m.group_id) ?? 0) + 1);
+  const groupStudentLessons = (groupLessons.data ?? []).reduce((sum, l) => sum + (membersOf.get(l.group_id ?? '') ?? 0), 0);
+  const teachersUah = (payouts.data ?? []).reduce((sum, p) => sum + toUah(Number(p.total), p.currency, nbu.rates), 0);
+  const { costs, from: costsFrom } = costsFor(month, settings.data ?? []);
+  const net = netIncome({
+    individualEur: fin.revenue.total, noPackageEur: fin.coverage.noPackageEur, groupStudentLessons,
+    diagnostics: diags.count ?? 0, teachersUah, costs, rates: nbu.rates,
+  });
+  const pct = (x: number) => `${Math.round(x * 100)}%`;
   const stu = new Map((students.data ?? []).map((s) => [s.id, s]));
   const nameOf = new Map((people.data ?? []).map((p) => [p.id, p.full_name]));
   const months: string[] = [];
@@ -72,9 +90,38 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
 
       <div className="grid" style={{ marginBottom: 16 }}>
         <section className="card">
-          <div className="muted">{t('finRevenue', { month: monthName })}</div>
-          <Big s={fin.revenue} />
-          <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finRevenueHint')}</p>
+          <div className="muted">{t('finNet', { month: monthName })}</div>
+          <div className="big">{eur(net.net, 0)}</div>
+          <div className="muted" style={{ fontSize: 14 }}>≈ {fmtMoney(Math.round(net.net * nbu.rates.EUR))} {t(nbu.live ? 'finAtNbu' : 'finAtFallback', { rate })}</div>
+          <table className="fin-break">
+            <tbody>
+              <tr className="strong"><td>{t('finRevenueAll')}</td><td>{eur(net.revenue, 0)}</td></tr>
+              <tr className="sub"><td>{t('finRevIndividual')}</td><td>{eur(net.individual, 0)}</td></tr>
+              {net.noPackage > 0 && <tr className="sub"><td>{t('finRevNoPackage')}</td><td>{eur(net.noPackage, 0)}</td></tr>}
+              <tr className="sub"><td>{t('finRevGroups', { price: GROUP_FLOW_EUR, n: groupStudentLessons })}</td><td>{eur(net.groups, 0)}</td></tr>
+              {net.diagnostics > 0 && <tr className="sub"><td>{t('finRevDiag', { n: diags.count ?? 0, price: DIAGNOSTIC_UAH })}</td><td>{eur(net.diagnostics, 0)}</td></tr>}
+              <tr><td>{t('finCostTeachers')}</td><td>− {eur(net.teachers, 0)}</td></tr>
+              {net.costs.map((c) => <tr key={c.label}><td>{c.label}</td><td>− {eur(c.eur, 0)}</td></tr>)}
+              <tr><td>{t('finCostTax', { p: pct(TAX_RATE) })}</td><td>− {eur(net.tax, 0)}</td></tr>
+              <tr><td>{t('finCostCommission', { p: pct(COMMISSION_RATE) })}</td><td>− {eur(net.commission, 0)}</td></tr>
+              <tr className="strong"><td>{t('finNetShort')}</td><td>{eur(net.net, 0)}</td></tr>
+            </tbody>
+          </table>
+          <details style={{ marginTop: 8 }}>
+            <summary className="link-btn">{t('finEditCosts')}</summary>
+            <form action={saveMonthlyCosts} className="stack" style={{ gap: 6, marginTop: 8 }}>
+              <input type="hidden" name="month" value={month} />
+              {[...costs, { label: '', uah: 0 }, { label: '', uah: 0 }].map((c, i) => (
+                <div key={i} className="row" style={{ gap: 6 }}>
+                  <input name="label" defaultValue={c.label} placeholder={t('finCostName')} style={{ flex: 2 }} />
+                  <input name="amount" type="number" min={0} step="1" defaultValue={c.uah || ''} placeholder="грн" style={{ flex: 1 }} />
+                </div>
+              ))}
+              <Submit className="small primary">{t('save')}</Submit>
+              {costsFrom && costsFrom !== month && <span className="muted" style={{ fontSize: 13 }}>{t('finCostsFrom', { month: fmtMonth(costsFrom, profile.locale) })}</span>}
+            </form>
+          </details>
+          <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finNetHint')}</p>
         </section>
         <section className="card">
           <div className="muted">{t('finUnearned')}</div>

@@ -434,3 +434,20 @@ export async function addToGroup(f: FormData) {
   const { error } = await supabase.from('group_members').insert({ group_id: str(f, 'group_id'), student_id: studentId });
   done(`/school/students/${studentId}`, error?.message);
 }
+
+// The owner's monthly fixed costs (managers, marketing…) for the finance
+// page, kept per month; a month without its own list uses the latest earlier one.
+export async function saveMonthlyCosts(f: FormData) {
+  const supabase = await supabaseServer();
+  const month = str(f, 'month');
+  const back = `/school/finance?month=${month}`;
+  if (!/^\d{4}-\d{2}-01$/.test(month)) go(back, 'Bad month');
+  const labels = f.getAll('label').map((x) => String(x).trim());
+  const amounts = f.getAll('amount').map((x) => Number(String(x).replace(/\s/g, '').replace(',', '.')));
+  const items = labels
+    .map((label, i) => ({ label: label.slice(0, 60), uah: Math.round((amounts[i] || 0) * 100) / 100 }))
+    .filter((x) => x.label && x.uah > 0);
+  const { error } = await supabase.from('school_settings')
+    .upsert({ key: `costs:${month}`, value: items, updated_at: new Date().toISOString() });
+  done(back, error?.message);
+}
