@@ -70,6 +70,23 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const rate = fmtN(nbu.rates.EUR);
   const recordedCount = fin.rows.filter((r) => !r.estimate).length;
 
+  // the package table, grouped by teacher (alphabetically), students alphabetically inside
+  const noTeacher = t('finNoTeacher');
+  const groupsMap = new Map<string, typeof fin.rows>();
+  for (const r of fin.rows) {
+    const name = nameOf.get(stu.get(r.pkg.student_id)?.teacher_id ?? '') ?? noTeacher;
+    groupsMap.set(name, [...(groupsMap.get(name) ?? []), r]);
+  }
+  const byTeacher = [...groupsMap.entries()]
+    .sort(([a], [b]) => (a === noTeacher ? 1 : b === noTeacher ? -1 : a.localeCompare(b, 'uk')))
+    .map(([name, rows]) => ({
+      name,
+      rows: rows.sort((a, b) => (stu.get(a.pkg.student_id)?.full_name ?? '').localeCompare(stu.get(b.pkg.student_id)?.full_name ?? '', 'uk')),
+      month: rows.reduce((x, r) => x + r.earnedMonth, 0),
+      unearned: rows.reduce((x, r) => x + r.unearned, 0),
+      reserve: rows.reduce((x, r) => x + (r.reserveUah ?? 0), 0),
+    }));
+
   const Big = ({ s }: { s: Split }) => (
     <>
       <div className="big">{eur(s.total, 0)}</div>
@@ -165,33 +182,45 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
       <section className="card" style={{ marginBottom: 16 }}>
         <h2>{t('finByPackage')}</h2>
         {fin.rows.length === 0 ? <p className="muted">{t('nothingHere')}</p> : (
-          <div className="table-wrap">
-            <table>
-              <thead><tr>
-                <th>{t('student')}</th><th>{t('teacher')}</th><th>{t('finPkg')}</th><th>{t('finPaid')}</th><th>{t('finPerLesson')}</th>
-                <th>{t('finInMonth', { month: monthName })}</th><th>{t('finUnearnedShort')}</th><th>{t('finTeachersShort')}</th>
-              </tr></thead>
-              <tbody>
-                {fin.rows.map((r) => {
-                  const s = stu.get(r.pkg.student_id);
-                  return (
-                    <tr key={r.pkg.package_id}>
-                      <td><Link href={`/school/students/${r.pkg.student_id}`}>{s?.full_name ?? '—'}</Link></td>
-                      <td>{nameOf.get(s?.teacher_id ?? '') ?? '—'}</td>
-                      <td>{fmtN(r.used)} / {r.pkg.lessons_total}{r.pkg.paid_lessons != null ? ` · ${t('paidOf', { paid: r.pkg.paid_lessons, total: r.pkg.lessons_total })}` : ''}</td>
-                      <td>
-                        {r.estimate ? <span className="muted">{eur(r.paid)} · {t('finEstimate')}</span> : eur(r.paid)}
-                      </td>
-                      <td>{eur(r.price)}</td>
-                      <td>{r.earnedMonth ? `${eur(r.earnedMonth)} · ${fmtN(r.monthUnits)}` : '—'}</td>
-                      <td>{r.unearned ? eur(r.unearned) : '—'}</td>
-                      <td>{r.reserveUah == null ? '?' : r.reserveUah ? fmtMoney(r.reserveUah) : '—'}</td>
+          <>
+            <div className="fin-jump">
+              {byTeacher.map((g, i) => <a key={g.name} href={`#fin-t${i}`} className="pill">{g.name} · {g.rows.length}</a>)}
+            </div>
+            <div className="table-wrap">
+              <table className="fin-table">
+                <thead><tr>
+                  <th>{t('student')}</th><th>{t('finPkg')}</th><th>{t('finPaid')}</th><th>{t('finPerLesson')}</th>
+                  <th>{t('finInMonth', { month: monthName })}</th><th>{t('finUnearnedShort')}</th><th>{t('finTeachersShort')}</th>
+                </tr></thead>
+                {byTeacher.map((g, i) => (
+                  <tbody key={g.name}>
+                    <tr className="fin-group" id={`fin-t${i}`}>
+                      <td colSpan={4}>{g.name} <span className="muted">· {g.rows.length}</span></td>
+                      <td>{g.month ? eur(g.month, 0) : '—'}</td>
+                      <td>{g.unearned ? eur(g.unearned, 0) : '—'}</td>
+                      <td>{g.reserve ? fmtMoney(Math.round(g.reserve)) : '—'}</td>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                    {g.rows.map((r) => {
+                      const s = stu.get(r.pkg.student_id);
+                      return (
+                        <tr key={r.pkg.package_id}>
+                          <td><Link href={`/school/students/${r.pkg.student_id}`}>{s?.full_name ?? '—'}</Link></td>
+                          <td>{fmtN(r.used)} / {r.pkg.lessons_total}{r.pkg.paid_lessons != null ? ` · ${t('paidOf', { paid: r.pkg.paid_lessons, total: r.pkg.lessons_total })}` : ''}</td>
+                          <td>
+                            {r.estimate ? <span className="muted">{eur(r.paid)} · {t('finEstimate')}</span> : eur(r.paid)}
+                          </td>
+                          <td>{eur(r.price)}</td>
+                          <td>{r.earnedMonth ? `${eur(r.earnedMonth)} · ${fmtN(r.monthUnits)}` : '—'}</td>
+                          <td>{r.unearned ? eur(r.unearned) : '—'}</td>
+                          <td>{r.reserveUah == null ? '?' : r.reserveUah ? fmtMoney(r.reserveUah) : '—'}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                ))}
+              </table>
+            </div>
+          </>
         )}
       </section>
     </Shell>
