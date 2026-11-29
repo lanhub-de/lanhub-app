@@ -196,37 +196,6 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
             </>
           )}
 
-          <div className="card">
-            <h2 style={{ marginTop: 0 }}>{t('myStudents')}</h2>
-            {myStudents.length === 0 && <p className="muted">{t('nothingHere')}</p>}
-            <div className="students-grid">
-              {myStudents.map((s) => {
-                const p = pkgByStudent.get(s.id);
-                return (
-                  <div key={s.id} className="student-tile">
-                    <strong>{s.full_name}</strong>
-                    <span className="muted" style={{ fontSize: 13 }}>{[s.level, s.schedule_note].filter(Boolean).join(' · ')}</span>
-                    <span className={`pill ${p ? (p.lessons_left <= 2 || p.status === 'expired' ? 'warn' : '') : 'warn'}`} style={{ alignSelf: 'flex-start' }}>
-                      {p ? `${t('lessonsLeft', { n: p.lessons_left })}${p.valid_until ? ` · ${t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}` : ''}` : t('noPackage')}
-                    </span>
-                    {p?.status === 'expired' && <small className="muted">{t('pkgSpeedUp')}</small>}
-                    <Link href={`/teacher/students/${s.id}${q ? `?${q}` : ''}`} className="small-link">{t('folder')}</Link>
-                    {who.pending ? (
-                      <span className="link-btn off" title={t('chatAfterSignIn', { name: who.name })}>{t('write')}</span>
-                    ) : (
-                      <form action={openChat}>
-                        <input type="hidden" name="kind" value="direct" />
-                        <input type="hidden" name="student_id" value={s.id} />
-                        <input type="hidden" name="teacher_id" value={who.id} />
-                        <Submit className="link-btn">{t('write')}</Submit>
-                      </form>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-
           {(recent.data ?? []).length > 0 && (
             <details className="card">
               <summary>{t('journal')}</summary>
@@ -293,6 +262,39 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                 <strong>{t('todayCount', { n: todays.length })}</strong>
                 <span>{firstToday ? t('firstAt', { time: timeOf(firstToday.starts_at), who: firstToday.students?.full_name ?? firstToday.groups?.name ?? '' }) : t('noMoreToday')}</span>
               </div>
+            </div>
+          </div>
+
+          <div className="card">
+            <h2 style={{ marginTop: 0 }}>{t('myStudents')} · {myStudents.length}</h2>
+            {myStudents.length === 0 && <p className="muted" style={{ margin: 0 }}>{t('nothingHere')}</p>}
+            <div className="side-students">
+              {myStudents.map((s) => {
+                const p = pkgByStudent.get(s.id);
+                const sub = [s.level, s.schedule_note].filter(Boolean).join(' · ');
+                return (
+                  <div key={s.id} className="side-student">
+                    <span className="who">
+                      <Link href={`/teacher/students/${s.id}${q ? `?${q}` : ''}`} className="name">{s.full_name}</Link>
+                      {sub && <span className="sub" title={sub}>{sub}</span>}
+                    </span>
+                    {who.pending ? (
+                      <span className="link-btn off" title={t('chatAfterSignIn', { name: who.name })}>{t('write')}</span>
+                    ) : (
+                      <form action={openChat}>
+                        <input type="hidden" name="kind" value="direct" />
+                        <input type="hidden" name="student_id" value={s.id} />
+                        <input type="hidden" name="teacher_id" value={who.id} />
+                        <Submit className="link-btn">{t('write')}</Submit>
+                      </form>
+                    )}
+                    <span className={`pill ${p ? (p.lessons_left <= 2 || p.status === 'expired' ? 'warn' : '') : 'warn'}`}
+                      title={p?.status === 'expired' ? t('pkgSpeedUp') : undefined}>
+                      {p ? `${t('lessonsLeft', { n: p.lessons_left })}${p.valid_until ? ` · ${t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}` : ''}` : t('noPackage')}
+                    </span>
+                  </div>
+                );
+              })}
             </div>
           </div>
 
