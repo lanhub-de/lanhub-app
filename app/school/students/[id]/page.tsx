@@ -124,8 +124,10 @@ export default async function StudentPage({
                 <form action={extendPackage} className="row">
                   <input type="hidden" name="student_id" value={id} />
                   <input type="hidden" name="package_id" value={p.package_id} />
-                  <input name="days" type="number" min={1} defaultValue={7} style={{ width: 80 }} aria-label="days" />
-                  <Submit className="small">+ {t('st_force_majeure')}</Submit>
+                  <span className="muted" style={{ fontSize: 14 }}>{t('extendBy')}</span>
+                  <input name="days" type="number" min={1} max={60} defaultValue={7} style={{ width: 70 }} aria-label={t('extendDays')} />
+                  <span className="muted" style={{ fontSize: 14 }}>{t('extendDays')}</span>
+                  <Submit className="small">{t('extendBtn')}</Submit>
                 </form>
               )}
               {canPack && (
