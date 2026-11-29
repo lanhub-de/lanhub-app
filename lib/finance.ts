@@ -1,15 +1,18 @@
-// Earned and unearned revenue from individual packages, all in euros.
+// Money from individual packages, all in euros.
 //
 // A package's price per lesson comes from the payment the managers recorded
 // (what was paid ÷ the lessons it covers: all of them, or the paid part of a
-// package paid in parts), converted to euros at the NBU rate. A package with
-// no recorded payment is priced at the school's standard price (8 lessons
-// 250 €, 12 lessons 340 €, other sizes at the 8-lesson rate) and counted as
-// paid in full; those figures are an estimate and are shown as such.
+// package paid in parts). A package with no recorded payment is priced at the
+// school's standard price for its market and level (stdPackagePrice) and
+// counted as paid in full; those figures are an estimate and are shown as such.
 //
 // A lesson that counts against a package (held, a no-show, a late
 // cancellation) earns its price in the month it took place; a 90-minute lesson
-// earns 1.5. What is paid and not yet taught is unearned.
+// earns 1.5. What is paid and not yet taught is unearned. Part of it is not the
+// school's: the teachers' pay for those lessons (the reserve), worked out from
+// each teacher's rate the same way the database pays a held lesson.
+
+import { individualRate, type RateRow } from './rates';
 
 export type FinPkg = {
   package_id: string; student_id: string; lessons_total: number; lessons_used: number | string;
@@ -17,38 +20,49 @@ export type FinPkg = {
 };
 export type FinPay = { package_id: string; amount: number | string; currency: string };
 export type FinLesson = { package_id: string | null; duration_min: number };
+export type FinStudent = { id: string; market: string | null; level: string | null; teacher_id: string | null };
 export type Rates = Record<string, number>; // UAH per unit
 
 export const lessonUnits = (min: number) => Math.round(((min || 60) / 60) * 100) / 100;
 const r2 = (n: number) => Math.round(n * 100) / 100;
 
-export const STD_EUR = { 8: 250, 12: 340 } as const;
-export const stdPrice = (total: number) => (total === 12 ? STD_EUR[12] / 12 : STD_EUR[8] / 8);
+// Standard prices in euros. Ukrainian market: A0–A2 8 lessons 200 €, B1 and up
+// 250 €, 12 lessons 340 €. International: 4 lessons 200 €, 8 lessons 380 €,
+// 12 lessons 540 €. Other sizes at the 8-lesson rate per lesson.
+const PRICES = {
+  intl: { 4: 200, 8: 380, 12: 540 },
+  uaA: { 8: 200, 12: 340 },
+  uaB: { 8: 250, 12: 340 },
+} as const;
+// "А2" typed in Cyrillic is still A2
+const latin = (s: string) => s.toUpperCase().replace(/А/g, 'A').replace(/В/g, 'B');
+export const priceBand = (level: string | null | undefined) => (level && latin(level.trim()).startsWith('A') ? 'A' : 'B');
+export function stdPackagePrice(total: number, market: string | null | undefined, level: string | null | undefined) {
+  const table: Record<number, number> = market === 'intl' ? PRICES.intl : priceBand(level) === 'A' ? PRICES.uaA : PRICES.uaB;
+  return table[total] ?? total * (table[8] / 8);
+}
 
 // Used only when the NBU cannot be reached (NBU rates of 27.11.2026).
 export const FALLBACK_RATES: Rates = { UAH: 1, EUR: 49.4942, USD: 45.1064 };
 
 export const toEur = (amount: number, currency: string, rates: Rates) =>
   currency === 'EUR' ? amount : (amount * (rates[currency] ?? 1)) / rates.EUR;
+export const toUah = (amount: number, currency: string, rates: Rates) => amount * (rates[currency] ?? 1);
 
 export type FinRow = {
-  pkg: FinPkg; estimate: boolean; paidOrig: { amount: number; currency: string } | null;
-  paid: number; price: number; used: number; monthUnits: number;
+  pkg: FinPkg; estimate: boolean; paid: number; price: number; used: number; monthUnits: number;
   earnedMonth: number; unearned: number; receivable: number; toPay: number;
+  reserveUah: number | null; // teachers' pay for the paid lessons still ahead; null = no rate found
 };
 export type Split = { recorded: number; estimate: number; total: number };
 
-export function computeFinance(pkgs: FinPkg[], pays: FinPay[], monthLessons: FinLesson[], rates: Rates) {
-  const paidBy = new Map<string, { eur: number; amount: number; currency: string }>();
-  for (const p of pays) {
-    const cur = paidBy.get(p.package_id);
-    const amount = Number(p.amount);
-    paidBy.set(p.package_id, {
-      eur: (cur?.eur ?? 0) + toEur(amount, p.currency, rates),
-      amount: (cur?.amount ?? 0) + amount,
-      currency: cur && cur.currency !== p.currency ? 'mixed' : p.currency,
-    });
-  }
+export function computeFinance(
+  pkgs: FinPkg[], pays: FinPay[], monthLessons: FinLesson[], rates: Rates,
+  students: FinStudent[] = [], teacherRates: RateRow[] = [], today = new Date().toISOString().slice(0, 10),
+) {
+  const stu = new Map(students.map((s) => [s.id, s]));
+  const paidBy = new Map<string, number>();
+  for (const p of pays) paidBy.set(p.package_id, (paidBy.get(p.package_id) ?? 0) + toEur(Number(p.amount), p.currency, rates));
   const monthUnitsBy = new Map<string, number>();
   let monthUnitsAll = 0, noPackageUnits = 0;
   for (const l of monthLessons) {
@@ -61,7 +75,7 @@ export function computeFinance(pkgs: FinPkg[], pays: FinPay[], monthLessons: Fin
   const rows: FinRow[] = [];
   const split = (): Split => ({ recorded: 0, estimate: 0, total: 0 });
   const revenue = split(), unearned = split();
-  let receivable = 0, toPay = 0, monthUnitsPriced = 0;
+  let receivable = 0, toPay = 0, reserveUah = 0, noRate = 0;
   const add = (s: Split, estimate: boolean, v: number) => {
     if (estimate) s.estimate += v; else s.recorded += v;
     s.total += v;
@@ -69,22 +83,35 @@ export function computeFinance(pkgs: FinPkg[], pays: FinPay[], monthLessons: Fin
 
   for (const pkg of pkgs) {
     if (pkg.status === 'cancelled') continue;
-    const pay = paidBy.get(pkg.package_id);
-    const estimate = !pay;
-    const covers = pay ? (pkg.paid_lessons ?? pkg.lessons_total) : pkg.lessons_total;
-    const price = pay ? (covers > 0 ? pay.eur / covers : 0) : stdPrice(pkg.lessons_total);
-    const paid = pay ? pay.eur : pkg.lessons_total * price;
+    const s = stu.get(pkg.student_id);
+    const paidEur = paidBy.get(pkg.package_id);
+    const estimate = paidEur == null;
+    const covers = estimate ? pkg.lessons_total : (pkg.paid_lessons ?? pkg.lessons_total);
+    const std = stdPackagePrice(pkg.lessons_total, s?.market, s?.level);
+    const price = estimate ? std / pkg.lessons_total : (covers > 0 ? paidEur / covers : 0);
+    const paid = estimate ? std : paidEur;
     const used = Number(pkg.lessons_used);
     const monthUnits = monthUnitsBy.get(pkg.package_id) ?? 0;
-    monthUnitsPriced += monthUnits;
     const earnedTotal = used * price;
+
+    // teachers' pay still ahead for lessons already paid for
+    const aheadPaid = Math.max(0, covers - used);
+    let reserve: number | null = 0;
+    if (aheadPaid > 0) {
+      const rate = s?.teacher_id ? individualRate(teacherRates, {
+        teacherId: s.teacher_id, studentId: s.id, market: s.market, level: s.level, pkgSize: pkg.lessons_total, date: today,
+      }) : null;
+      reserve = rate ? r2(aheadPaid * toUah(Number(rate.amount), rate.currency ?? 'UAH', rates)) : null;
+      if (reserve == null) noRate += 1; else reserveUah += reserve;
+    }
+
     const row: FinRow = {
-      pkg, estimate, paidOrig: pay ? { amount: r2(pay.amount), currency: pay.currency } : null,
-      paid: r2(paid), price: r2(price), used, monthUnits,
+      pkg, estimate, paid: r2(paid), price: r2(price), used, monthUnits,
       earnedMonth: r2(monthUnits * price),
       unearned: r2(Math.max(0, paid - earnedTotal)),
       receivable: r2(Math.max(0, earnedTotal - paid)),
       toPay: r2(Math.max(0, pkg.lessons_total - covers) * price),
+      reserveUah: reserve,
     };
     if (row.earnedMonth === 0 && row.unearned === 0 && row.receivable === 0 && row.toPay === 0) continue;
     rows.push(row);
@@ -98,9 +125,10 @@ export function computeFinance(pkgs: FinPkg[], pays: FinPay[], monthLessons: Fin
   return {
     rows: rows.sort((a, b) => Number(a.estimate) - Number(b.estimate) || b.earnedMonth - a.earnedMonth || b.unearned - a.unearned),
     revenue: round(revenue), unearned: round(unearned), receivable: r2(receivable), toPay: r2(toPay),
+    reserve: { uah: r2(reserveUah), eur: r2(reserveUah / rates.EUR), noRate },
     coverage: {
-      monthUnitsAll: r2(monthUnitsAll), monthUnitsPriced: r2(monthUnitsPriced),
-      noPackageUnits: r2(noPackageUnits), noPackageEur: r2(noPackageUnits * stdPrice(8)),
+      monthUnitsAll: r2(monthUnitsAll), noPackageUnits: r2(noPackageUnits),
+      noPackageEur: r2(noPackageUnits * (PRICES.uaB[8] / 8)),
     },
   };
 }

@@ -157,7 +157,7 @@ export async function recordPayment(f: FormData) {
   const amount = str(f, 'amount');
   if (amount) {
     const { error: payError } = await supabase.from('student_payments').insert({
-      package_id: packageId, amount: Number(amount), currency: str(f, 'currency') || 'UAH', method: optional(f, 'method'),
+      package_id: packageId, amount: Number(amount), currency: 'EUR', method: optional(f, 'method'),
       paid_at: /^\d{4}-\d{2}-\d{2}$/.test(str(f, 'paid_at')) ? str(f, 'paid_at') : undefined,
     });
     if (payError) go(returnTo, payError.message);
@@ -185,7 +185,7 @@ async function addPayment(supabase: Awaited<ReturnType<typeof supabaseServer>>, 
   const amount = str(f, 'amount');
   if (!amount) return null;
   const { error } = await supabase.from('student_payments').insert({
-    package_id: packageId, amount: Number(amount), currency: str(f, 'currency') || 'UAH', method: optional(f, 'method'),
+    package_id: packageId, amount: Number(amount), currency: 'EUR', method: optional(f, 'method'),
     paid_at: /^\d{4}-\d{2}-\d{2}$/.test(str(f, 'paid_at')) ? str(f, 'paid_at') : undefined,
   });
   return error?.message ?? null;

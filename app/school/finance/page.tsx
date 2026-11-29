@@ -2,7 +2,8 @@ import Link from 'next/link';
 import Shell from '@/components/Shell';
 import { requireProfile } from '@/lib/session';
 import { currentMonthStart, fmtMoney, fmtMonth, kyivLocalToIso } from '@/lib/i18n';
-import { computeFinance, nbuRates, type FinLesson, type FinPay, type FinPkg, type Split } from '@/lib/finance';
+import { computeFinance, nbuRates, toUah, type FinLesson, type FinPay, type FinPkg, type FinStudent, type Split } from '@/lib/finance';
+import type { RateRow } from '@/lib/rates';
 import Submit from '@/components/Submit';
 
 const nextMonth = (m: string) => {
@@ -22,16 +23,26 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const month = /^\d{4}-\d{2}-01$/.test(sp.month ?? '') ? sp.month! : currentMonthStart();
   const from = kyivLocalToIso(`${month}T00:00`), to = kyivLocalToIso(`${nextMonth(month)}T00:00`);
 
-  const [pkgs, pays, lessons, students, people, nbu] = await Promise.all([
+  const [pkgs, pays, lessons, students, people, teacherRates, owed, nbu] = await Promise.all([
     supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, paid_lessons, status, valid_until').returns<FinPkg[]>(),
     supabase.from('student_payments').select('package_id, amount, currency').returns<FinPay[]>(),
     supabase.from('lessons').select('package_id, duration_min').eq('kind', 'individual').in('status', ['done', 'no_show', 'late_cancel'])
       .gte('starts_at', from).lt('starts_at', to).returns<FinLesson[]>(),
-    supabase.from('students').select('id, full_name, level, teacher_id'),
+    supabase.from('students').select('id, full_name, level, market, teacher_id'),
     supabase.from('profiles').select('id, full_name'),
+    supabase.from('teacher_rates').select('teacher_id, kind, band, market, package_lessons, student_id, group_id, amount, currency, valid_from').returns<RateRow[]>(),
+    // teachers' pay for lessons already held that is not marked paid yet
+    supabase.from('monthly_payouts').select('month, total, currency, review_status').neq('review_status', 'paid')
+      .returns<{ month: string; total: number | string; currency: string; review_status: string }[]>(),
     nbuRates(),
   ]);
-  const fin = computeFinance(pkgs.data ?? [], pays.data ?? [], lessons.data ?? [], nbu.rates);
+  const fin = computeFinance(pkgs.data ?? [], pays.data ?? [], lessons.data ?? [], nbu.rates,
+    (students.data ?? []) as FinStudent[], teacherRates.data ?? []);
+  const owedByMonth = new Map<string, number>();
+  for (const o of owed.data ?? []) owedByMonth.set(o.month, (owedByMonth.get(o.month) ?? 0) + toUah(Number(o.total), o.currency, nbu.rates));
+  const owedUah = [...owedByMonth.values()].reduce((a, b) => a + b, 0);
+  const setAsideUah = owedUah + fin.reserve.uah;
+  const ownFromUnearned = Math.max(0, fin.unearned.total - fin.reserve.eur);
   const stu = new Map((students.data ?? []).map((s) => [s.id, s]));
   const nameOf = new Map((people.data ?? []).map((p) => [p.id, p.full_name]));
   const months: string[] = [];
@@ -68,7 +79,22 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
         <section className="card">
           <div className="muted">{t('finUnearned')}</div>
           <Big s={fin.unearned} />
+          <div style={{ fontSize: 14, marginTop: 6 }}>{t('finOwnPart', { own: eur(ownFromUnearned, 0), teachers: eur(fin.reserve.eur, 0) })}</div>
           <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>{t('finUnearnedHint')}</p>
+        </section>
+        <section className="card">
+          <div className="muted">{t('finSetAside')}</div>
+          <div className="big">{fmtMoney(Math.round(setAsideUah))}</div>
+          <div className="muted" style={{ fontSize: 14 }}>≈ {eur(setAsideUah / nbu.rates.EUR, 0)}</div>
+          <div className="stack" style={{ gap: 2, fontSize: 14, marginTop: 6 }}>
+            {[...owedByMonth.entries()].sort().map(([m, v]) => (
+              <span key={m}>{t('finOwed', { month: fmtMonth(m, profile.locale), sum: fmtMoney(Math.round(v)) })}</span>
+            ))}
+            <span>{t('finAhead', { sum: fmtMoney(Math.round(fin.reserve.uah)) })}</span>
+          </div>
+          <p className="muted" style={{ fontSize: 13, margin: '8px 0 0' }}>
+            {t('finSetAsideHint')}{fin.reserve.noRate ? ` ${t('finNoRate', { n: fin.reserve.noRate })}` : ''}
+          </p>
         </section>
         {fin.toPay > 0 && (
           <section className="card">
@@ -96,7 +122,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
             <table>
               <thead><tr>
                 <th>{t('student')}</th><th>{t('teacher')}</th><th>{t('finPkg')}</th><th>{t('finPaid')}</th><th>{t('finPerLesson')}</th>
-                <th>{t('finInMonth', { month: monthName })}</th><th>{t('finUnearnedShort')}</th>
+                <th>{t('finInMonth', { month: monthName })}</th><th>{t('finUnearnedShort')}</th><th>{t('finTeachersShort')}</th>
               </tr></thead>
               <tbody>
                 {fin.rows.map((r) => {
@@ -107,13 +133,12 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
                       <td>{nameOf.get(s?.teacher_id ?? '') ?? '—'}</td>
                       <td>{fmtN(r.used)} / {r.pkg.lessons_total}{r.pkg.paid_lessons != null ? ` · ${t('paidOf', { paid: r.pkg.paid_lessons, total: r.pkg.lessons_total })}` : ''}</td>
                       <td>
-                        {r.estimate
-                          ? <span className="muted">{eur(r.paid)} · {t('finEstimate')}</span>
-                          : <>{eur(r.paid)}{r.paidOrig && r.paidOrig.currency !== 'EUR' && <span className="muted"> · {r.paidOrig.currency === 'mixed' ? '' : fmtMoney(r.paidOrig.amount, r.paidOrig.currency)}</span>}</>}
+                        {r.estimate ? <span className="muted">{eur(r.paid)} · {t('finEstimate')}</span> : eur(r.paid)}
                       </td>
                       <td>{eur(r.price)}</td>
                       <td>{r.earnedMonth ? `${eur(r.earnedMonth)} · ${fmtN(r.monthUnits)}` : '—'}</td>
                       <td>{r.unearned ? eur(r.unearned) : '—'}</td>
+                      <td>{r.reserveUah == null ? '?' : r.reserveUah ? fmtMoney(r.reserveUah) : '—'}</td>
                     </tr>
                   );
                 })}

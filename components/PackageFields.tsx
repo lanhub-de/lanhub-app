@@ -2,10 +2,12 @@ import type { T } from '@/lib/i18n';
 
 // The package part of a form: how many lessons, paid in full or in parts
 // (then only what is paid now is entered; the rest is recorded when she pays),
-// the sum. The part fields show only when "in parts" is chosen.
+// the sum in euros (package prices are in euros; a payment made in hryvnias is
+// entered as the euro amount it stands for). The part fields show only when
+// "in parts" is chosen.
 export default function PackageFields({
-  t, canSell, optionalPackage = false, currency = 'UAH',
-}: { t: T; canSell: boolean; optionalPackage?: boolean; currency?: string }) {
+  t, canSell, optionalPackage = false,
+}: { t: T; canSell: boolean; optionalPackage?: boolean }) {
   const today = new Date().toISOString().slice(0, 10);
   return (
     <div className="pkg-fields">
@@ -35,14 +37,10 @@ export default function PackageFields({
             <div className="two">
               <label className="pay-parts-only">{t('payForLessons')}<input name="paid_lessons" type="number" min={1} max={23} placeholder="4" /></label>
               <label>{t('payAmount')}<input name="amount" type="number" min={0} step="0.01" placeholder={t('optional')} /></label>
-              <label>€ / ₴
-                <select name="currency" defaultValue={currency}>
-                  <option value="UAH">UAH</option><option value="EUR">EUR</option><option value="USD">USD</option>
-                </select>
-              </label>
               <label>{t('payDate')}<input name="paid_at" type="date" defaultValue={today} /></label>
               <label>{t('method')}<input name="method" placeholder="WayForPay, monobank…" /></label>
             </div>
+            <p className="pay-note">{t('payEurHint')}</p>
             <p className="pay-parts-only pay-note">{t('payRestNote')}</p>
           </div>
         </>

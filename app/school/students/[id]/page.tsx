@@ -108,11 +108,6 @@ export default async function StudentPage({
                     <input type="hidden" name="package_id" value={p.package_id} />
                     <label>{t('payForLessons')}<input name="lessons" type="number" min={1} max={p.lessons_total} defaultValue={p.lessons_total - p.paid_lessons} /></label>
                     <label>{t('payAmount')}<input name="amount" type="number" min={0} step="0.01" placeholder={t('optional')} /></label>
-                    <label>€ / ₴
-                      <select name="currency" defaultValue={s.market === 'intl' ? 'EUR' : 'UAH'}>
-                        <option value="UAH">UAH</option><option value="EUR">EUR</option><option value="USD">USD</option>
-                      </select>
-                    </label>
                     <label>{t('payDate')}<input name="paid_at" type="date" defaultValue={new Date().toISOString().slice(0, 10)} /></label>
                     <label>{t('method')}<input name="method" placeholder="WayForPay, monobank…" /></label>
                     <Submit className="primary small">{t('save')}</Submit>
@@ -172,7 +167,7 @@ export default async function StudentPage({
                     </select>
                   </label>
                 )}
-                <PackageFields t={t} canSell={canSell} currency={s.market === 'intl' ? 'EUR' : 'UAH'} />
+                <PackageFields t={t} canSell={canSell} />
                 <Submit className="primary">{t('addPackage')}</Submit>
               </form>
             </details>

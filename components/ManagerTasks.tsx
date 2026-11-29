@@ -122,9 +122,6 @@ export default function ManagerTasks({
                             <input type="hidden" name="return_to" value={returnTo} />
                             <label>{t('payForLessons')}<input name="lessons" type="number" min={1} max={task.total} defaultValue={(task.total ?? 0) - (task.paid ?? 0)} /></label>
                             <label>{t('payAmount')}<input name="amount" type="number" min={0} step="0.01" placeholder={t('optional')} /></label>
-                            <label>€ / ₴
-                              <select name="currency" defaultValue="UAH"><option value="UAH">UAH</option><option value="EUR">EUR</option><option value="USD">USD</option></select>
-                            </label>
                             <Submit className="small dark">{t('save')}</Submit>
                           </form>
                         </details>
