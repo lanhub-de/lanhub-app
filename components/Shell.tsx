@@ -25,6 +25,7 @@ function navFor(profile: Profile, t: T): NavItem[] {
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
         { href: '/school/payouts', label: t('navPayouts') },
+        { href: '/school/finance', label: t('navFinance') },
         { href: '/school/team', label: t('navTeam') },
         { href: '/school/today', label: t('navManagers') },
         ...library,
