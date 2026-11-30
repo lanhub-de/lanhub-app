@@ -23,6 +23,8 @@ export default async function GroupPage({ params, searchParams }: {
   const { id } = await params;
   const sp = await searchParams;
   const staff = profile.role !== 'teacher';
+  // the owner and the managers fix any group's lessons; the head teacher only her own groups, like a teacher
+  const lessonSchool = profile.role === 'owner' || profile.role === 'manager';
 
   const { data: g } = await supabase.from('groups')
     .select('id, name, level, teacher_id, pending_teacher, program_id, days, start_time, tz, capacity, zoom_url, active, continued_from')
@@ -127,7 +129,7 @@ export default async function GroupPage({ params, searchParams }: {
               <Link href={`/school/programs/${g.program_id}`}>{t('openProgram')}</Link>
             )}
           </p>
-          {(staff || g.teacher_id === profile.id) && (g.teacher_id || g.pending_teacher) && (
+          {(lessonSchool || g.teacher_id === profile.id) && (g.teacher_id || g.pending_teacher) && (
             <div style={{ marginTop: 12 }}>
               <ScheduleLesson t={t} locale={profile.locale} returnTo={`/groups/${g.id}`} students={[]} align="left" label={t('addLesson')}
                 groups={[{ id: g.id, name: g.name, tz: g.tz, days: g.days, time: g.start_time, minutes: program.data?.lesson_minutes ?? 90 }]}
@@ -144,7 +146,7 @@ export default async function GroupPage({ params, searchParams }: {
                   .sort((a, b) => a.name.localeCompare(b.name))}
                 absent={new Set((absences ?? []).filter((a) => a.lesson_id === openLesson.id).map((a) => a.student_id))}
                 t={t} locale={profile.locale} returnTo={`/groups/${g.id}?l=${openLesson.id}`}
-                userId={profile.id} school={staff}
+                userId={profile.id} school={lessonSchool} readOnly={!lessonSchool && g.teacher_id !== profile.id}
               />
             </div>
           )}

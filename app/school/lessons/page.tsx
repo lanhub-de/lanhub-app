@@ -20,6 +20,8 @@ export default async function LessonsPage({
   searchParams,
 }: { searchParams: Promise<{ e?: string; month?: string; teacher?: string }> }) {
   const { supabase, profile, t } = await requireProfile(STAFF);
+  // lessons are fixed here by the owner and the managers; the head teacher only looks
+  const canFix = profile.role === 'owner' || profile.role === 'manager';
   const sp = await searchParams;
   const month = /^\d{4}-\d{2}-01$/.test(sp.month ?? '') ? sp.month! : currentMonthStart();
   const { start, end } = monthRange(month);
@@ -86,7 +88,7 @@ export default async function LessonsPage({
       <div className="stack">
         {(lessons.data ?? []).length === 0 && <p className="muted">{t('nothingHere')}</p>}
         {(lessons.data ?? []).map((l) => (
-          <LessonRow key={l.id} lesson={toView(l, true, t('pending'))} t={t} locale={profile.locale} returnTo={returnTo} canMark canEdit />
+          <LessonRow key={l.id} lesson={toView(l, true, t('pending'))} t={t} locale={profile.locale} returnTo={returnTo} canMark={canFix} canEdit={canFix} />
         ))}
       </div>
     </Shell>

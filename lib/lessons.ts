@@ -46,7 +46,7 @@ export function lengthChange(l: Pick<LessonDb, 'lesson_moves' | 'duration_min'>)
 
 // A teacher may delete her own booking before it starts, within a day of booking it.
 export function canDeleteBooking(l: Pick<LessonDb, 'status' | 'starts_at' | 'created_by' | 'created_at'>, userId?: string, school = false) {
-  if (school) return true; // owner, manager, head teacher clean up any lesson
+  if (school) return true; // the owner and the managers clean up any lesson
   if (!userId || l.status !== 'scheduled' || l.created_by !== userId || !l.created_at) return false;
   const now = Date.now();
   return new Date(l.starts_at).getTime() > now && now - new Date(l.created_at).getTime() < 24 * 3600e3;
@@ -57,7 +57,7 @@ export function canDeleteBooking(l: Pick<LessonDb, 'status' | 'starts_at' | 'cre
 // the school. The database enforces it; the forms only explain and guide.
 export const TEACHER_NO_PAST_FROM = '2026-12-01';
 export function teacherPastRule(role: string, now = new Date()): 'on' | 'soon' | undefined {
-  if (role !== 'teacher') return undefined;
+  if (role !== 'teacher' && role !== 'head_teacher') return undefined;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
   return today >= TEACHER_NO_PAST_FROM ? 'on' : 'soon';
 }

@@ -1228,8 +1228,8 @@ test('a package counts hours: a 90-minute lesson uses 1.5, a 60-minute one 1', a
   assert.deepEqual([Number(u2.lessons_used), u2.status], [3.5, 'finished']);
 });
 
-test('nobody marks a future lesson held; the head teacher can delete a wrong lesson', async () => {
-  const [future] = await rows(ids.agata,
+test('nobody marks a future lesson held; the school (owner, manager) can delete a wrong lesson', async () => {
+  const [future] = await rows(ids.owner,
     `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '3 days') returning id`,
     [ids.agata, ids.lina]);
   assert.match(await fails(ids.agata, `update public.lessons set status = 'done' where id = $1`, [future.id]), /before it starts/);
@@ -1237,7 +1237,9 @@ test('nobody marks a future lesson held; the head teacher can delete a wrong les
   const [byNadiia] = await rows(ids.nadiia,
     `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() - interval '30 days') returning id`,
     [ids.nadiia, ids.lina]);
-  await rows(ids.agata, 'delete from public.lessons where id = $1', [byNadiia.id]);
+  // the head teacher cannot: she works with lessons like any teacher
+  assert.equal((await rows(ids.agata, 'delete from public.lessons where id = $1 returning id', [byNadiia.id])).length, 0);
+  await rows(ids.manager, 'delete from public.lessons where id = $1', [byNadiia.id]);
   assert.equal((await rows(ids.owner, 'select 1 from public.lessons where id = $1', [byNadiia.id])).length, 0);
 });
 
@@ -1412,7 +1414,7 @@ test('a diagnostic is booked by the school, never by the teacher, and pays the f
   assert.equal(Number(u.lessons_used), 0);
 
   // the same for a trial lesson, and a 90-minute diagnostic is still the flat amount
-  const [long] = await rows(ids.agata,
+  const [long] = await rows(ids.manager,
     `insert into public.lessons (teacher_id, student_id, kind, starts_at, duration_min, status)
      values ($1, $2, 'trial', now() - interval '5 hours', 90, 'done') returning id`, [ids.toma, lead.id]);
   assert.deepEqual(await pay(long.id), [400]);
@@ -1455,11 +1457,11 @@ test('from the set day a teacher books lessons for today and ahead; a day alread
       `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, public.kyiv_day_start())`, [ids.nadiia, ids.lina]);
     const [ahead] = await rows(ids.nadiia,
       `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '2 days') returning id`, [ids.nadiia, ids.lina]);
-    // the school still enters a past day: the manager, the head teacher
+    // the school still enters a past day: the manager, the owner (the head teacher books like a teacher)
     const [old] = await rows(ids.manager,
       `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, public.kyiv_day_start() - interval '14 hours') returning id`,
       [ids.nadiia, ids.lina]);
-    await rows(ids.agata, past, [ids.nadiia, ids.lina]);
+    await rows(ids.owner, past, [ids.nadiia, ids.lina]);
 
     // the same for moves: not to another day that is already past
     assert.match(await fails(ids.nadiia,
@@ -1585,4 +1587,29 @@ test('a teacher changes a mark within 24 hours of setting it; later only the sch
     `insert into public.lessons (teacher_id, student_id, starts_at, status)
      values ($1, $2, now() - interval '1 day', 'cancelled') returning marked_at`, [ids.nadiia, ids.lina]);
   assert.ok(m.marked_at);
+});
+
+test('the head teacher changes lessons only like any teacher: her own, under the same rules', async () => {
+  // another teacher's lesson: she sees it but cannot mark, move or delete it
+  const [other] = await rows(ids.nadiia,
+    `insert into public.lessons (teacher_id, student_id, starts_at, status)
+     values ($1, $2, now() - interval '2 days', 'done') returning id`, [ids.nadiia, ids.lina]);
+  assert.equal((await rows(ids.agata, 'select 1 from public.lessons where id = $1', [other.id])).length, 1);
+  assert.equal((await rows(ids.agata, `update public.lessons set status = 'cancelled' where id = $1 returning id`, [other.id])).length, 0);
+  assert.equal((await rows(ids.agata, 'delete from public.lessons where id = $1 returning id', [other.id])).length, 0);
+  assert.ok(await fails(ids.agata,
+    `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '1 day')`, [ids.nadiia, ids.lina]));
+  // her own lesson that was held: not deleted, and the mark is hers to change for 24 hours only
+  const [mine] = await rows(ids.manager,
+    `insert into public.students (full_name, level, teacher_id) values ('Учениця Агати', 'B1', $1) returning id`, [ids.agata]);
+  const [own] = await rows(ids.agata,
+    `insert into public.lessons (teacher_id, student_id, starts_at, status) values ($1, $2, now() - interval '3 days', 'done') returning id`, [ids.agata, mine.id]);
+  assert.equal((await rows(ids.agata, 'delete from public.lessons where id = $1 returning id', [own.id])).length, 0);
+  await db.query(`update public.lessons set marked_at = now() - interval '25 hours' where id = $1`, [own.id]);
+  await assert.rejects(rows(ids.agata, `update public.lessons set status = 'cancelled' where id = $1`, [own.id]));
+  // a booking made by mistake: deleted like any teacher's
+  const [booking] = await rows(ids.agata,
+    `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '2 days') returning id`, [ids.agata, mine.id]);
+  assert.equal((await rows(ids.agata, 'delete from public.lessons where id = $1 returning id', [booking.id])).length, 1);
+  assert.equal((await rows(ids.owner, 'delete from public.lessons where id = $1 returning id', [own.id])).length, 1);
 });

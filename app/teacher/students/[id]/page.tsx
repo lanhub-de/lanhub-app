@@ -62,7 +62,9 @@ export default async function StudentFolder({
     if (f.files && !materials.has(f.files.id)) materials.set(f.files.id, { ...f.files, on: lessonOf.get(f.lesson_id)?.starts_at ?? '' });
   }
   const notes = (notesRes.data as { notes: string } | null)?.notes ?? '';
-  const isSchool = ['owner', 'manager', 'head_teacher'].includes(profile.role);
+  const isSchool = ['owner', 'manager'].includes(profile.role);
+  // the head teacher looks at another teacher's folder but changes no lessons there
+  const readOnly = who.viewing && profile.role === 'head_teacher';
   type Pkg = { student_id: string; lessons_total: number; lessons_used: number; lessons_left: number; valid_until: string | null; status: string; paid_lessons: number | null };
   const pkgs = (pkg.data ?? []) as Pkg[];
   const p = packageNow(pkgs.filter((x) => x.status === 'active' || x.status === 'expired'));
@@ -77,9 +79,9 @@ export default async function StudentFolder({
           <p className="muted" style={{ marginTop: 0 }}>{[s.level, s.market === 'intl' ? t('market_intl') : t('market_ua'), s.schedule_note].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="row">
-          <ScheduleLesson t={t} locale={profile.locale} returnTo={here} students={[{ id: s.id, name: s.full_name, level: s.level, left: p?.lessons_left ?? null }]} preselect={`s:${s.id}`}
+          {!readOnly && <ScheduleLesson t={t} locale={profile.locale} returnTo={here} students={[{ id: s.id, name: s.full_name, level: s.level, left: p?.lessons_left ?? null }]} preselect={`s:${s.id}`}
             teacherId={who.viewing && !who.pending ? who.id : undefined} pending={who.pending} pastRule={teacherPastRule(profile.role)}
-            school={profile.role === 'owner' || profile.role === 'head_teacher'} />
+            school={profile.role === 'owner'} />}
           <Link href={`/students/${s.id}/preview`} className="btn">👁 {t('viewAsStudent')}</Link>
           {s.zoom_url && <a href={s.zoom_url} target="_blank" rel="noreferrer" className="btn">🎥 Zoom</a>}
           {who.pending ? (
@@ -129,7 +131,7 @@ export default async function StudentFolder({
                       {h && <span className={`pill ${h.status === 'checked' ? 'ok' : 'warn'}`}>{h.status === 'checked' ? t('hwChecked') : t('hwToCheck')}</span>}
                     </span>
                   </div>
-                  {MARKS.includes(l.status) && (isSchool || markEditable(l)) && (
+                  {!readOnly && MARKS.includes(l.status) && (isSchool || markEditable(l)) && (
                     <details className="mark-change">
                       <summary>{t('markChange')}</summary>
                       <div className="row" style={{ gap: 6, marginTop: 8 }}>

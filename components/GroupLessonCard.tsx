@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import type { Locale, T } from '@/lib/i18n';
 import { fmtDateTime, fmtInTz, localValueIn, SCHOOL_TZ } from '@/lib/i18n';
-import { canDeleteBooking, lastDayMove, lengthChange, zoomOf, type LessonDb } from '@/lib/lessons';
+import { canDeleteBooking, lastDayMove, lengthChange, markEditable, zoomOf, type LessonDb } from '@/lib/lessons';
 import { fmtMoney } from '@/lib/i18n';
 import { deleteLesson, moveLesson, repeatLesson, setLessonStatus } from '@/app/teacher/actions';
 import { setRecording, toggleAbsence } from '@/app/groups/actions';
@@ -18,10 +18,12 @@ export type Member = { student_id: string; name: string };
 // individual lesson it can be moved (day, time, length), repeated a week later
 // or, if booked by mistake, deleted; times are on the group's own clock.
 export default function GroupLessonCard({
-  lesson, members, absent, t, locale, returnTo, userId, school = false, materials, library,
+  lesson, members, absent, t, locale, returnTo, userId, school = false, materials, library, readOnly = false,
 }: {
   lesson: LessonDb; members: Member[]; absent: Set<string>; t: T; locale: Locale; returnTo: string;
   userId?: string; school?: boolean; materials?: FileRef[]; library?: FileRef[];
+  // the head teacher looking at another teacher's group: everything shown, nothing to change
+  readOnly?: boolean;
 }) {
   const pl = lesson.program_lessons;
   const club = lesson.kind === 'club';
@@ -33,7 +35,9 @@ export default function GroupLessonCard({
   const moved = lastDayMove(lesson);
   const lengthChanged = lengthChange(lesson);
   // a teacher changes a lesson that is not marked yet; the school fixes any
-  const canChange = school || lesson.status === 'scheduled' || lesson.status === 'rescheduled';
+  const canChange = !readOnly && (school || lesson.status === 'scheduled' || lesson.status === 'rescheduled');
+  // the mark: a teacher sets it and may change it within 24 hours; later only the school
+  const markOpen = !readOnly && (school || markEditable(lesson));
   return (
     <article className="card group-lesson">
       <div className="spread">
@@ -95,6 +99,7 @@ export default function GroupLessonCard({
           <div className="chips">
             {members.map((m) => {
               const away = absent.has(m.student_id);
+              if (readOnly) return <span key={m.student_id} className={`chip ${away ? 'away' : ''}`}>{m.name}{away ? ` · ${t('absentMark')}` : ''}</span>;
               return (
                 <form key={m.student_id} action={toggleAbsence}>
                   <input type="hidden" name="lesson_id" value={lesson.id} />
@@ -112,7 +117,9 @@ export default function GroupLessonCard({
       )}
 
       <div className="spread group-actions" style={{ alignItems: 'flex-end' }}>
-        <form action={setRecording} className="row" style={{ flex: '1 1 260px' }}>
+        {readOnly ? (
+          <span>{lesson.recording_url && <a href={lesson.recording_url} target="_blank" rel="noreferrer">▶ {t('c_watch')}</a>}</span>
+        ) : <form action={setRecording} className="row" style={{ flex: '1 1 260px' }}>
           <input type="hidden" name="lesson_id" value={lesson.id} />
           <input type="hidden" name="return_to" value={returnTo} />
           {!pl && (
@@ -124,7 +131,7 @@ export default function GroupLessonCard({
           <input name="homework_url" type="url" defaultValue={lesson.homework_url ?? ''} placeholder={t('groupHomework')}
             aria-label={t('groupHomework')} title={t('groupHomeworkHint')} style={{ flex: '1 1 200px' }} />
           <Submit className="small">{t('save')}</Submit>
-        </form>
+        </form>}
         <div className="row">
           {canChange && (
             <details className="move">
@@ -165,7 +172,7 @@ export default function GroupLessonCard({
               </div>
             </details>
           )}
-          {lesson.status !== 'done' && (
+          {markOpen && lesson.status !== 'done' && (
             <form action={setLessonStatus} className={club ? 'row club-done' : undefined}>
               <input type="hidden" name="id" value={lesson.id} />
               <input type="hidden" name="status" value="done" />
@@ -181,7 +188,7 @@ export default function GroupLessonCard({
           {club && lesson.status === 'done' && lesson.attendance != null && (
             <span className="pill ok">{t('clubCame', { n: lesson.attendance })}</span>
           )}
-          <form action={setLessonStatus} className="row">
+          {markOpen ? <form action={setLessonStatus} className="row">
             <input type="hidden" name="id" value={lesson.id} />
             <input type="hidden" name="return_to" value={returnTo} />
             <select name="status" aria-label={t('status')} defaultValue="" required>
@@ -191,12 +198,12 @@ export default function GroupLessonCard({
               ))}
             </select>
             <Submit className="small">OK</Submit>
-          </form>
+          </form> : !readOnly && <span className="muted" style={{ fontSize: 12 }}>{t('markLocked')}</span>}
         </div>
       </div>
       {/* an extra lesson has no program materials: the teacher attaches her own */}
       {!pl && library && (
-        <LessonMaterials lessonId={lesson.id} t={t} returnTo={returnTo} materials={materials} library={library} userId={userId} />
+        <LessonMaterials lessonId={lesson.id} t={t} returnTo={returnTo} materials={materials} library={library} userId={userId} readOnly={readOnly} />
       )}
     </article>
   );

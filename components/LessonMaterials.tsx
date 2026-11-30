@@ -8,23 +8,24 @@ export type FileRef = { id: string; title: string; level?: string | null; group?
 
 // Materials for one lesson: files from the library or the teacher's own.
 export default function LessonMaterials({
-  lessonId, t, returnTo, materials = [], library = [], userId,
-}: { lessonId: string; t: T; returnTo: string; materials?: FileRef[]; library?: FileRef[]; userId?: string }) {
+  lessonId, t, returnTo, materials = [], library = [], userId, readOnly = false,
+}: { lessonId: string; t: T; returnTo: string; materials?: FileRef[]; library?: FileRef[]; userId?: string; readOnly?: boolean }) {
+  if (readOnly && materials.length === 0) return null;
   return (
     <div className="materials">
       <span className="muted" style={{ fontSize: 13 }}>{t('lessonMaterials')}:</span>
       {materials.map((f) => (
         <span key={f.id} className="file-chip">
           <Link href={`/library/${f.id}`}>📄 {f.title}</Link>
-          <form action={detachLessonFile}>
+          {!readOnly && <form action={detachLessonFile}>
             <input type="hidden" name="lesson_id" value={lessonId} />
             <input type="hidden" name="file_id" value={f.id} />
             <input type="hidden" name="return_to" value={returnTo} />
             <Submit ariaLabel={t('remove')} title={t('remove')}>×</Submit>
-          </form>
+          </form>}
         </span>
       ))}
-      {library.length > 0 && (
+      {!readOnly && library.length > 0 && (
         <details className="move">
           <summary className="link-btn">+ {t('fromLibrary')}</summary>
           <form action={attachLessonFile} className="move-form">
@@ -43,7 +44,7 @@ export default function LessonMaterials({
           </form>
         </details>
       )}
-      {userId && <LessonFileUpload lessonId={lessonId} userId={userId} label={t('ownFile')} failed={t('chatFailed')} />}
+      {!readOnly && userId && <LessonFileUpload lessonId={lessonId} userId={userId} label={t('ownFile')} failed={t('chatFailed')} />}
     </div>
   );
 }

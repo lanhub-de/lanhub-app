@@ -17,6 +17,8 @@ export default async function StudentPage({
   params, searchParams,
 }: { params: Promise<{ id: string }>; searchParams: Promise<{ e?: string; pkg?: string }> }) {
   const { supabase, profile, t } = await requireProfile(STAFF);
+  // lessons are fixed here by the owner and the managers; the head teacher only looks
+  const canFix = profile.role === 'owner' || profile.role === 'manager';
   const { id } = await params;
   const sp = await searchParams;
   const canSell = profile.role === 'owner' || profile.role === 'manager';
@@ -178,7 +180,7 @@ export default async function StudentPage({
           <h2 style={{ marginTop: 12 }}>{t('journal')}</h2>
           {(lessons.data ?? []).length === 0 && <p className="muted">{t('nothingHere')}</p>}
           {(lessons.data ?? []).map((l) => (
-            <LessonRow key={l.id} lesson={toView(l, true, t('pending'))} t={t} locale={profile.locale} returnTo={`/school/students/${id}`} canMark canEdit />
+            <LessonRow key={l.id} lesson={toView(l, true, t('pending'))} t={t} locale={profile.locale} returnTo={`/school/students/${id}`} canMark={canFix} canEdit={canFix} />
           ))}
         </section>
 

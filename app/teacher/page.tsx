@@ -108,14 +108,17 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
     .filter((m) => m.group_id === gid).map((m) => ({ student_id: m.student_id, name: m.students?.full_name ?? '' }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const absentIn = (lid: string) => new Set((absenceRows.data ?? []).filter((a) => a.lesson_id === lid).map((a) => a.student_id));
-  const isSchool = ['owner', 'manager', 'head_teacher'].includes(profile.role);
+  // lessons of any teacher are fixed by the owner and the managers; the head teacher works with
+  // lessons like every teacher, and another teacher's cabinet is only for her to look at
+  const isSchool = ['owner', 'manager'].includes(profile.role);
+  const readOnly = who.viewing && profile.role === 'head_teacher';
   // every group lesson (of the program or an extra one) gets the group card with its attendance
   const card = (l: LessonDb, showDay = false) => l.group_id
     ? <GroupLessonCard key={l.id} lesson={l} members={membersOf(l.group_id)} absent={absentIn(l.id)} t={t} locale={profile.locale} returnTo={here}
-        userId={profile.id} school={isSchool} materials={materialsOf(l.id)} library={libraryRefs} />
+        userId={profile.id} school={isSchool} readOnly={readOnly} materials={materialsOf(l.id)} library={libraryRefs} />
     : <TodayLessonCard key={l.id} lesson={l} t={t} locale={profile.locale} returnTo={here} showDay={showDay}
         materials={materialsOf(l.id)} library={libraryRefs} userId={profile.id} teacherZoom={teacherZoom}
-        school={isSchool} hold={hold.held.has(l.id)} />;
+        school={isSchool} readOnly={readOnly} hold={hold.held.has(l.id)} />;
 
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
@@ -166,17 +169,17 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
               <span className="muted" style={{ fontSize: 13 }}>{t('todayHint')}</span>
             </div>
             <span className="row">
-              {/* diagnostics are booked by the school (here: the owner and the head teacher), never by the teacher herself */}
-              {(profile.role === 'owner' || profile.role === 'head_teacher') && !who.pending && (
+              {/* diagnostics are booked by the school (here: the owner), never by a teacher herself */}
+              {profile.role === 'owner' && !who.pending && (
                 <DiagnosticForm t={t} returnTo={here} teacherId={who.id} teachers={[{ id: who.id, full_name: who.name }]}
                   students={(students.data ?? []).map((s) => ({ id: s.id, full_name: s.full_name, level: s.level }))} />
               )}
-              <ScheduleLesson t={t} locale={profile.locale} returnTo={here}
+              {!readOnly && <ScheduleLesson t={t} locale={profile.locale} returnTo={here}
                 students={myStudents.map((s) => ({ id: s.id, name: s.full_name, level: s.level, left: pkgByStudent.get(s.id)?.lessons_left ?? null }))}
                 groups={(groups.data ?? []).map((g) => ({ id: g.id, name: g.name, tz: g.tz, days: g.days, time: g.start_time }))}
                 teacherId={who.viewing && !who.pending ? who.id : undefined}
                 pending={who.pending} pastRule={teacherPastRule(profile.role)}
-                school={profile.role === 'owner' || profile.role === 'head_teacher'} />
+                school={profile.role === 'owner'} />}
             </span>
           </div>
           {noLevel.length > 0 && (

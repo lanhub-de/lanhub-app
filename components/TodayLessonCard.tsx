@@ -29,12 +29,14 @@ function localValue(iso: string) {
 // An individual lesson in the teacher's day, as in the mockup: the time, who,
 // and three buttons. Anything else (cancelled in time, force majeure) under "…".
 export default function TodayLessonCard({
-  lesson, t, locale, returnTo, showDay, materials = [], library = [], userId, teacherZoom, school = false, hold = false,
+  lesson, t, locale, returnTo, showDay, materials = [], library = [], userId, teacherZoom, school = false, hold = false, readOnly = false,
 }: {
   lesson: LessonDb; t: T; locale: Locale; returnTo: string; showDay?: boolean;
   materials?: FileRef[]; library?: FileRef[]; userId?: string; teacherZoom?: string | null; school?: boolean;
   // the student's package is used up and there is no new one yet: no lessons for now
   hold?: boolean;
+  // the head teacher looking at another teacher's cabinet: everything shown, nothing to change
+  readOnly?: boolean;
 }) {
   const zoom = zoomOf(lesson, teacherZoom);
   const paid = lesson.lesson_pay?.amount != null && Number(lesson.lesson_pay.amount) > 0 ? Number(lesson.lesson_pay.amount) : null;
@@ -73,7 +75,9 @@ export default function TodayLessonCard({
           )}
         </div>
         <div className="today-actions">
-          {lesson.status === 'scheduled' ? (
+          {readOnly ? (
+            lesson.status !== 'scheduled' && <span className={`pill ${held ? 'ok' : ''}`}>{t(`st_${lesson.status}` as never)}</span>
+          ) : lesson.status === 'scheduled' ? (
             <>
               {status('no_show', t('btnNoShow'))}
               <details className="move">
@@ -132,7 +136,7 @@ export default function TodayLessonCard({
             : <span className="muted">{t('noZoom')}</span>}
         </span>
         <span className="row" style={{ gap: 12 }}>
-          {lesson.status === 'scheduled' && (
+          {!readOnly && lesson.status === 'scheduled' && (
             <details className="more">
               <summary>…</summary>
               <div className="row" style={{ gap: 6, marginTop: 6 }}>
@@ -142,7 +146,7 @@ export default function TodayLessonCard({
           )}
         </span>
       </div>
-      <details className="plan">
+      {(!readOnly || lesson.note || lesson.homework_text || lesson.recording_url) && <details className="plan">
         <summary>
           {lesson.note || lesson.homework_text || lesson.recording_url ? (
             <span className="plan-sum">
@@ -152,16 +156,16 @@ export default function TodayLessonCard({
             </span>
           ) : <span className="link-btn">+ {t('topicHomeworkRecording')}</span>}
         </summary>
-        <form action={saveLessonPlan} className="plan-form">
+        {!readOnly && <form action={saveLessonPlan} className="plan-form">
           <input type="hidden" name="id" value={lesson.id} />
           <input type="hidden" name="return_to" value={returnTo} />
           <label>{t('lessonTopic')}<input name="note" defaultValue={lesson.note ?? ''} placeholder="worauf / darauf" maxLength={300} /></label>
           <label>{t('hwTask')}<textarea name="homework_text" rows={2} defaultValue={lesson.homework_text ?? ''} maxLength={4000} /></label>
           <label>{t('recordingLink')}<input type="url" name="recording_url" defaultValue={lesson.recording_url ?? ''} placeholder="https://…" /></label>
           <Submit className="primary small">{t('save')}</Submit>
-        </form>
-      </details>
-      <LessonMaterials lessonId={lesson.id} t={t} returnTo={returnTo} materials={materials} library={library} userId={userId} />
+        </form>}
+      </details>}
+      <LessonMaterials lessonId={lesson.id} t={t} returnTo={returnTo} materials={materials} library={library} userId={userId} readOnly={readOnly} />
     </article>
   );
 }
