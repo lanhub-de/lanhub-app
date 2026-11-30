@@ -85,7 +85,9 @@ function packagesOf(all: Pkg[]) {
 
 export function buildTasks(d: ManagerData, now = new Date()) {
   // a task the manager marked: 'done' is gone for good, 'wrote' waits until its reminder
-  const markOf = (kind: TaskKind, ref: string) => d.marks.find((m) => m.kind === kind && m.ref === ref
+  // "last lesson" and "not renewed" ask the student the same thing: a mark on one covers the other
+  const sameAsk = (a: string, b: string) => a === b || (['last', 'renewal'].includes(a) && ['last', 'renewal'].includes(b));
+  const markOf = (kind: TaskKind, ref: string) => d.marks.find((m) => sameAsk(m.kind, kind) && m.ref === ref
     && (m.remind_at === null || new Date(m.remind_at) > now));
   const waiting: (Task & { mark: Mark })[] = [];
   const push = (task: Task) => {
@@ -127,8 +129,9 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       // shows up after the lesson before that day, not an hour before the end.
       const firstDay = planned[0] ? kyivDay(planned[0].starts_at) : null;
       const lastSize = Math.max(1, planned.filter((l) => kyivDay(l.starts_at) === firstDay).reduce((sum, l) => sum + units(l.duration_min), 0));
-      // a package past its month is asked about as a renewal (below), not twice
-      if (!hasNext && left <= lastSize && cur.status === 'active') push({ kind: 'last', ref: cur.package_id, ...info });
+      // asked after the second-to-last lesson, also when the package month is already over: a month
+      // that ran out with lessons left is not a reason to ask about renewing (the lessons still count)
+      if (!hasNext && left <= lastSize) push({ kind: 'last', ref: cur.package_id, ...info });
       if (total >= 4 && used >= total / 2 && used < total / 2 + 2 && left > 1) push({ kind: 'feedback', ref: cur.package_id, ...info });
       if (cur.paid_lessons != null && cur.paid_lessons < total && used >= cur.paid_lessons - 1) push({ kind: 'payment', ref: cur.package_id, ...info });
       // the calendar: which planned lesson is the half, the last paid one, the last one
@@ -144,13 +147,12 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       if (cur.status === 'active' && cur.valid_until) events.push({ day: kyivDay(cur.valid_until), kind: 'ends', student: s, at: cur.valid_until });
     }
 
-    // package over (or its month over), nothing new bought
+    // package used up, nothing new bought (a package whose month ran out with lessons left is not "over")
     const anyActive = list.some((p) => p.status === 'active');
-    if (list.length > 0 && !anyActive) {
+    if (list.length > 0 && !cur && !anyActive) {
       const latest = list[list.length - 1];
       const ended = list.map((p) => p.valid_until).filter(Boolean).sort().at(-1) ?? null;
-      push({ kind: 'renewal', ref: latest.package_id, ...base, pkg: cur ?? latest, ended, expired: !!cur, uncovered: uncoveredBy.get(s.id) ?? 0,
-        used: cur ? num(cur.lessons_used) : undefined, total: cur?.lessons_total, left: cur ? num(cur.lessons_left) : 0 });
+      push({ kind: 'renewal', ref: latest.package_id, ...base, pkg: latest, ended, expired: false, uncovered: uncoveredBy.get(s.id) ?? 0, left: 0 });
     } else if (!cur && (s.teacher_id || s.pending_teacher) && ((uncoveredBy.get(s.id) ?? 0) > 0 || planned.length > 0)) {
       // lessons with no package to count from
       push({ kind: 'nopackage', ref: s.id, ...base, uncovered: uncoveredBy.get(s.id) ?? 0 });

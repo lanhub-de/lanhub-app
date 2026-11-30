@@ -292,9 +292,9 @@ test('a package past its month still counts (students stretch it) and is used up
   assert.equal(late.package_id, pkg.id);
   const [u] = await rows(ids.manager, 'select status, lessons_left from public.package_usage where package_id = $1', [pkg.id]);
   assert.deepEqual([u.status, Number(u.lessons_left)], ['expired', 2]);
-  // the manager still sees the student among those to renew
+  // lessons are still left, so she is not among those who did not renew (that is asked after the second-to-last lesson)
   const nr = await rows(ids.manager, 'select full_name from public.students_not_renewed order by full_name');
-  assert.ok(nr.map((r) => r.full_name).includes('Остап'));
+  assert.ok(!nr.map((r) => r.full_name).includes('Остап'));
   // a new package is bought: the old one is still used up first, then the new one starts
   const [fresh] = await rows(ids.manager,
     `insert into public.packages (student_id, lessons_total) values ($1, 8) returning id`, [ostap.id]);
