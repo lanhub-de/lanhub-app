@@ -233,7 +233,9 @@ export async function addPackage(f: FormData) {
     const { error: tErr } = await supabase.from('students').update(teacherFields(str(f, 'teacher_id'))).eq('id', studentId);
     if (tErr) go(returnTo, tErr.message);
   }
-  const { data, error } = await supabase.from('packages').insert({ student_id: studentId, ...row }).select('id').single();
+  // a pair's shared package: the pair's lessons count from it
+  const pair = str(f, 'pair_group_id') || null;
+  const { data, error } = await supabase.from('packages').insert({ student_id: studentId, ...row, group_id: pair }).select('id').single();
   if (error) go(returnTo, error.message);
   // payments: the owner and managers (the head teacher has no payment fields)
   const payErr = await addPayment(supabase, f, data!.id);

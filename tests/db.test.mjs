@@ -1613,3 +1613,26 @@ test('the head teacher changes lessons only like any teacher: her own, under the
   assert.equal((await rows(ids.agata, 'delete from public.lessons where id = $1 returning id', [booking.id])).length, 1);
   assert.equal((await rows(ids.owner, 'delete from public.lessons where id = $1 returning id', [own.id])).length, 1);
 });
+
+test('a pair shares one package: its held lessons count from it and the pay stays the pair rate', async () => {
+  const [pair] = await rows(ids.manager,
+    `insert into public.groups (name, level, kind, teacher_id) values ('Антон і Ірина', 'A1', 'pair', $1) returning id`, [ids.toma]);
+  const [ira] = await rows(ids.manager,
+    `insert into public.students (full_name, level, teacher_id) values ('Ірина', 'A1', $1) returning id`, [ids.toma]);
+  const [pkg] = await rows(ids.manager,
+    `insert into public.packages (student_id, lessons_total, group_id) values ($1, 8, $2) returning id`, [ira.id, pair.id]);
+  const [l] = await rows(ids.toma,
+    `insert into public.lessons (teacher_id, group_id, starts_at, status)
+     values ($1, $2, now() - interval '3 hours', 'scheduled') returning id`, [ids.toma, pair.id]);
+  await rows(ids.toma, `update public.lessons set status = 'done' where id = $1`, [l.id]);
+  const [after] = await rows(ids.toma, 'select package_id from public.lessons where id = $1', [l.id]);
+  assert.equal(after.package_id, pkg.id);
+  const [u] = await rows(ids.manager, 'select lessons_used, group_id from public.package_usage where package_id = $1', [pkg.id]);
+  assert.deepEqual([Number(u.lessons_used), u.group_id], [1, pair.id]);
+  const [p] = await rows(ids.toma, 'select amount from public.lesson_pay where lesson_id = $1', [l.id]);
+  assert.equal(Number(p.amount), 600);
+  // cancelled in time: back into the package
+  await rows(ids.toma, `update public.lessons set status = 'cancelled' where id = $1`, [l.id]);
+  const [u2] = await rows(ids.manager, 'select lessons_used from public.package_usage where package_id = $1', [pkg.id]);
+  assert.equal(Number(u2.lessons_used), 0);
+});

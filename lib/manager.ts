@@ -19,6 +19,8 @@ export const REMIND_DAYS = 3;
 export type Pkg = {
   package_id: string; student_id: string; lessons_total: number; lessons_used: number | string; lessons_left: number | string;
   valid_until: string | null; status: string; paid_lessons: number | null; created_at: string;
+  // a pair's shared package (kept on one of the two): the pair's lessons count from it
+  group_id?: string | null;
 };
 export type Stu = {
   id: string; full_name: string; level: string | null; teacher_id: string | null; pending_teacher: string | null;
@@ -26,7 +28,7 @@ export type Stu = {
 };
 export type Les = {
   id: string; student_id: string | null; teacher_id: string; kind: string; status: string; starts_at: string; duration_min: number;
-  package_id: string | null;
+  package_id: string | null; group_id?: string | null;
 };
 export type Mark = { kind: string; ref: string; remind_at: string | null; created_at?: string; created_by?: string | null };
 
@@ -48,11 +50,11 @@ export async function loadManagerData(supabase: SupabaseClient) {
   const until = new Date(Date.now() + 45 * 864e5).toISOString();
   const [students, packages, upcoming, uncovered, diagnostics, marks, people, groups, members, insta] = await Promise.all([
     supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, status, left_reason, created_at').order('full_name').returns<Stu[]>(),
-    supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons, created_at')
+    supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons, created_at, group_id')
       .order('created_at').returns<Pkg[]>(),
-    supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id')
-      // planned lessons ahead, and the past week's ones a teacher has not marked yet
-      .not('student_id', 'is', null).eq('status', 'scheduled').gte('starts_at', new Date(Date.now() - 7 * 864e5).toISOString()).lte('starts_at', until)
+    supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id, group_id')
+      // planned lessons ahead, and the past week's ones a teacher has not marked yet (a pair's too)
+      .or('student_id.not.is.null,kind.eq.pair').eq('status', 'scheduled').gte('starts_at', new Date(Date.now() - 7 * 864e5).toISOString()).lte('starts_at', until)
       .order('starts_at').returns<Les[]>(),
     supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id')
       .eq('kind', 'individual').is('package_id', null).in('status', ['done', 'no_show']).not('student_id', 'is', null).returns<Les[]>(),
@@ -98,6 +100,10 @@ export function buildTasks(d: ManagerData, now = new Date()) {
   const pk = packagesOf(d.packages);
   const nextBy = new Map<string, Les[]>();
   for (const l of d.upcoming) if (l.kind === 'individual' && l.student_id) nextBy.set(l.student_id, [...(nextBy.get(l.student_id) ?? []), l]);
+  const nextByPair = new Map<string, Les[]>();
+  for (const l of d.upcoming) if (l.kind === 'pair' && l.group_id) nextByPair.set(l.group_id, [...(nextByPair.get(l.group_id) ?? []), l]);
+  // a pair's package shows under the pair's name ("Антон і Ірина"), not the card it is kept on
+  const pairName = (p?: Pkg | null) => (p?.group_id ? (d.groups.find((g) => g.id === p.group_id)?.name ?? '').split(' · ')[0] || null : null);
   const uncoveredBy = new Map<string, number>();
   for (const l of d.uncovered) if (l.student_id) uncoveredBy.set(l.student_id, (uncoveredBy.get(l.student_id) ?? 0) + 1);
   const stuById = new Map(d.students.map((s) => [s.id, s]));
@@ -113,12 +119,13 @@ export function buildTasks(d: ManagerData, now = new Date()) {
     const hasNext = cur ? open.some((p) => p !== cur) : false;
     // a lesson whose time is over counts as held for the to-do list, even before
     // the teacher marks it (she has 24 h): the manager writes right after it
-    const all = nextBy.get(s.id) ?? [];
+    const all = cur?.group_id ? (nextByPair.get(cur.group_id) ?? []) : (nextBy.get(s.id) ?? []);
     const over = (l: Les) => new Date(l.starts_at).getTime() + (l.duration_min || 60) * 60e3 <= now.getTime();
     const held = all.filter(over);
     const planned = all.filter((l) => !over(l));
     const next = planned[0]?.starts_at ?? null;
-    const base = { student: s, teacherId: s.teacher_id, next, planned: planned.length };
+    const shownAs = pairName(cur ?? list[list.length - 1]);
+    const base = { student: shownAs ? { ...s, full_name: shownAs } : s, teacherId: s.teacher_id, next, planned: planned.length };
 
     if (cur) {
       const used = num(cur.lessons_used) + held.reduce((sum, l) => sum + units(l.duration_min), 0);

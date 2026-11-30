@@ -27,7 +27,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const [pkgs, pays, lessons, students, people, teacherRates, owed, groupLessons, members, diags, payouts, settings, nbu] = await Promise.all([
     supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, paid_lessons, status, valid_until').returns<FinPkg[]>(),
     supabase.from('student_payments').select('package_id, amount, currency').returns<FinPay[]>(),
-    supabase.from('lessons').select('package_id, duration_min').eq('kind', 'individual').in('status', ['done', 'no_show'])
+    // individual lessons, and a pair's lessons once they count from the pair's package
+    supabase.from('lessons').select('package_id, duration_min').or('kind.eq.individual,and(kind.eq.pair,package_id.not.is.null)').in('status', ['done', 'no_show'])
       .gte('starts_at', from).lt('starts_at', to).returns<FinLesson[]>(),
     supabase.from('students').select('id, full_name, level, market, teacher_id'),
     supabase.from('profiles').select('id, full_name'),

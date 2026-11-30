@@ -32,7 +32,7 @@ export default async function StudentPage({
     supabase.from('packages').select('id, validity_months, note').eq('student_id', id),
     canSell ? supabase.from('student_payments').select('package_id, amount, currency, method, paid_at') : Promise.resolve({ data: [] }),
     supabase.from('lessons').select(LESSON_SELECT).eq('student_id', id).order('starts_at', { ascending: false }).limit(30).returns<LessonDb[]>(),
-    supabase.from('groups').select('id, name').eq('active', true).order('name'),
+    supabase.from('groups').select('id, name, kind').eq('active', true).order('name'),
     supabase.from('group_members').select('group_id').eq('student_id', id),
     pendingTeachers(supabase),
   ]);
@@ -48,6 +48,16 @@ export default async function StudentPage({
     paysByPkg.set(p.package_id, [...(paysByPkg.get(p.package_id) ?? []), p]);
   }
   const inGroups = new Set((memberships.data ?? []).map((m) => m.group_id));
+  // a pair this student is in: its shared package can be added here, and is shown on both cards
+  const groupName = (gid: string | null | undefined) => ((groups.data ?? []).find((g) => g.id === gid)?.name ?? '').split(' · ')[0];
+  const pair = (groups.data ?? []).find((g) => g.kind === 'pair' && inGroups.has(g.id)) ?? null;
+  const pairPkgElsewhere = pair
+    ? ((await supabase.from('package_usage').select('package_id, student_id, status').eq('group_id', pair.id).neq('student_id', id)).data ?? [])
+      .filter((x) => x.status === 'active' || x.status === 'expired')
+    : [];
+  const pairHolder = pairPkgElsewhere.length
+    ? (await supabase.from('students').select('id, full_name').eq('id', pairPkgElsewhere[0].student_id).maybeSingle()).data
+    : null;
 
   return (
     <Shell profile={profile} t={t} active="/school/students">
@@ -70,6 +80,11 @@ export default async function StudentPage({
       <div className="grid" style={{ alignItems: 'start' }}>
         <section className="stack">
           <h2>{t('packages')}</h2>
+          {pair && pairHolder && (
+            <p className="muted" style={{ marginTop: -6 }}>
+              {t('pkgPairOn', { name: groupName(pair.id) })} <Link href={`/school/students/${pairHolder.id}`}>{pairHolder.full_name}</Link>
+            </p>
+          )}
           {pkgs.length === 0 && <p className="muted">{t('noPackage')}</p>}
           {/* the package is over: is she continuing? */}
           {(s.status !== 'active' || (pkgs.length > 0 && !pkgs.some((p) => p.status === 'active' || p.status === 'expired'))) && (
@@ -121,6 +136,7 @@ export default async function StudentPage({
                   {fmtMoney(pay.amount, pay.currency)}{pay.method ? ` · ${pay.method}` : ''} · {fmtDate(pay.paid_at, profile.locale)}
                 </span>
               ))}
+              {p.group_id && <span className="pill">{t('pkgPairLabel', { name: groupName(p.group_id) })}</span>}
               {pkgInfo.get(p.package_id)?.note && <span className="muted">{pkgInfo.get(p.package_id)?.note}</span>}
               {canPack && p.status === 'active' && (
                 <form action={extendPackage} className="row">
@@ -172,6 +188,12 @@ export default async function StudentPage({
                   </label>
                 )}
                 <PackageFields t={t} canSell={canSell} />
+                {pair && (
+                  <label className="row" style={{ gap: 8, alignItems: 'center' }}>
+                    <input type="checkbox" name="pair_group_id" value={pair.id} defaultChecked style={{ width: 'auto' }} />
+                    {t('pkgForPair', { name: groupName(pair.id) })}
+                  </label>
+                )}
                 <Submit className="primary">{t('addPackage')}</Submit>
               </form>
             </details>
