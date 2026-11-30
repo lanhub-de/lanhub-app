@@ -733,3 +733,8 @@ a.insta:hover { text-decoration: underline; color: #6b2a5e; }
 .club-done { align-items: flex-end; gap: 8px; flex-wrap: wrap; }
 .club-count { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
 .club-count input { width: 110px; }
+
+/* manager Today: tasks already written to, waiting for an answer */
+.waiting-row { display: flex; align-items: center; gap: 10px; padding: 8px 0; border-top: 1px solid var(--sand); flex-wrap: wrap; }
+.waiting-row .waiting-who { flex: 1; min-width: 180px; }
+.waiting-row .waiting-when { font-size: 13px; }

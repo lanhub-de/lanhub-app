@@ -28,7 +28,7 @@ export type Les = {
   id: string; student_id: string | null; teacher_id: string; kind: string; status: string; starts_at: string; duration_min: number;
   package_id: string | null;
 };
-export type Mark = { kind: string; ref: string; remind_at: string | null };
+export type Mark = { kind: string; ref: string; remind_at: string | null; created_at?: string; created_by?: string | null };
 
 export type Task = {
   kind: TaskKind; ref: string; student: Stu; teacherId: string | null; pkg?: Pkg;
@@ -58,7 +58,7 @@ export async function loadManagerData(supabase: SupabaseClient) {
       .eq('kind', 'individual').is('package_id', null).in('status', ['done', 'no_show']).not('student_id', 'is', null).returns<Les[]>(),
     supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id')
       .eq('kind', 'diagnostic').gte('starts_at', since).order('starts_at').returns<Les[]>(),
-    supabase.from('manager_marks').select('kind, ref, remind_at').returns<Mark[]>(),
+    supabase.from('manager_marks').select('kind, ref, remind_at, created_at, created_by').returns<Mark[]>(),
     supabase.from('profiles').select('id, full_name, role, active').order('full_name'),
     supabase.from('groups').select('id, name, level, kind, teacher_id, active').eq('active', true).order('name'),
     supabase.from('group_members').select('group_id, student_id'),
@@ -84,8 +84,15 @@ function packagesOf(all: Pkg[]) {
 }
 
 export function buildTasks(d: ManagerData, now = new Date()) {
-  const hidden = (kind: TaskKind, ref: string) => d.marks.some((m) => m.kind === kind && m.ref === ref
+  // a task the manager marked: 'done' is gone for good, 'wrote' waits until its reminder
+  const markOf = (kind: TaskKind, ref: string) => d.marks.find((m) => m.kind === kind && m.ref === ref
     && (m.remind_at === null || new Date(m.remind_at) > now));
+  const waiting: (Task & { mark: Mark })[] = [];
+  const push = (task: Task) => {
+    const m = markOf(task.kind, task.ref);
+    if (!m) tasks.push(task);
+    else if (m.remind_at) waiting.push({ ...task, mark: m });
+  };
   const pk = packagesOf(d.packages);
   const nextBy = new Map<string, Les[]>();
   for (const l of d.upcoming) if (l.kind === 'individual' && l.student_id) nextBy.set(l.student_id, [...(nextBy.get(l.student_id) ?? []), l]);
@@ -115,15 +122,15 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       const used = num(cur.lessons_used) + held.reduce((sum, l) => sum + units(l.duration_min), 0);
       const total = cur.lessons_total, left = Math.round((total - used) * 100) / 100;
       const info = { ...base, pkg: cur, used, total, left, paid: cur.paid_lessons };
-      // after the second-to-last lesson: the next one is the last (a 90- or 120-minute lesson counts as 1.5 or 2)
-      const lastSize = Math.max(1, planned[0] ? units(planned[0].duration_min) : 1);
-      if (!hasNext && left <= lastSize && !hidden('last', cur.package_id)) tasks.push({ kind: 'last', ref: cur.package_id, ...info });
-      if (total >= 4 && used >= total / 2 && used < total / 2 + 2 && left > 1 && !hidden('feedback', cur.package_id)) {
-        tasks.push({ kind: 'feedback', ref: cur.package_id, ...info });
-      }
-      if (cur.paid_lessons != null && cur.paid_lessons < total && used >= cur.paid_lessons - 1 && !hidden('payment', cur.package_id)) {
-        tasks.push({ kind: 'payment', ref: cur.package_id, ...info });
-      }
+      // after the second-to-last lesson: the next one is the last (a 90- or 120-minute lesson counts as
+      // 1.5 or 2). Two lessons on the same day count together, so a double lesson that ends the package
+      // shows up after the lesson before that day, not an hour before the end.
+      const firstDay = planned[0] ? kyivDay(planned[0].starts_at) : null;
+      const lastSize = Math.max(1, planned.filter((l) => kyivDay(l.starts_at) === firstDay).reduce((sum, l) => sum + units(l.duration_min), 0));
+      // a package past its month is asked about as a renewal (below), not twice
+      if (!hasNext && left <= lastSize && cur.status === 'active') push({ kind: 'last', ref: cur.package_id, ...info });
+      if (total >= 4 && used >= total / 2 && used < total / 2 + 2 && left > 1) push({ kind: 'feedback', ref: cur.package_id, ...info });
+      if (cur.paid_lessons != null && cur.paid_lessons < total && used >= cur.paid_lessons - 1) push({ kind: 'payment', ref: cur.package_id, ...info });
       // the calendar: which planned lesson is the half, the last paid one, the last one
       let cum = used;
       for (const l of planned) {
@@ -142,13 +149,11 @@ export function buildTasks(d: ManagerData, now = new Date()) {
     if (list.length > 0 && !anyActive) {
       const latest = list[list.length - 1];
       const ended = list.map((p) => p.valid_until).filter(Boolean).sort().at(-1) ?? null;
-      if (!hidden('renewal', latest.package_id)) {
-        tasks.push({ kind: 'renewal', ref: latest.package_id, ...base, pkg: cur ?? latest, ended, expired: !!cur, uncovered: uncoveredBy.get(s.id) ?? 0,
-          used: cur ? num(cur.lessons_used) : undefined, total: cur?.lessons_total, left: cur ? num(cur.lessons_left) : 0 });
-      }
+      push({ kind: 'renewal', ref: latest.package_id, ...base, pkg: cur ?? latest, ended, expired: !!cur, uncovered: uncoveredBy.get(s.id) ?? 0,
+        used: cur ? num(cur.lessons_used) : undefined, total: cur?.lessons_total, left: cur ? num(cur.lessons_left) : 0 });
     } else if (!cur && (s.teacher_id || s.pending_teacher) && ((uncoveredBy.get(s.id) ?? 0) > 0 || planned.length > 0)) {
       // lessons with no package to count from
-      if (!hidden('nopackage', s.id)) tasks.push({ kind: 'nopackage', ref: s.id, ...base, uncovered: uncoveredBy.get(s.id) ?? 0 });
+      push({ kind: 'nopackage', ref: s.id, ...base, uncovered: uncoveredBy.get(s.id) ?? 0 });
     }
   }
 
@@ -162,13 +167,14 @@ export function buildTasks(d: ManagerData, now = new Date()) {
     }
     if (l.status !== 'done' || s.status !== 'active') continue;
     const bought = (pk.get(s.id) ?? []).some((p) => new Date(p.created_at).getTime() > new Date(l.starts_at).getTime() - 864e5);
-    if (bought || hidden('diagnostic', l.id)) continue;
-    tasks.push({ kind: 'diagnostic', ref: l.id, student: s, teacherId: l.teacher_id, lesson: l, next: null });
+    if (bought) continue;
+    push({ kind: 'diagnostic', ref: l.id, student: s, teacherId: l.teacher_id, lesson: l, next: null });
   }
 
   tasks.sort((a, b) => TASK_ORDER.indexOf(a.kind) - TASK_ORDER.indexOf(b.kind)
     || String(a.next ?? '9').localeCompare(String(b.next ?? '9')) || a.student.full_name.localeCompare(b.student.full_name));
-  return { tasks, events };
+  waiting.sort((a, b) => String(a.mark.remind_at).localeCompare(String(b.mark.remind_at)));
+  return { tasks, events, waiting };
 }
 
 // What a teacher's student needs now, for the folder table (the first open task).
