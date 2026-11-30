@@ -1,6 +1,6 @@
 import type { Locale, T } from '@/lib/i18n';
 import { SCHOOL_TZ } from '@/lib/i18n';
-import { canDeleteBooking, lastDayMove, lengthChange, zoomOf, type LessonDb } from '@/lib/lessons';
+import { canDeleteBooking, lastDayMove, lengthChange, markEditable, zoomOf, type LessonDb } from '@/lib/lessons';
 import { fmtMoney } from '@/lib/i18n';
 import { deleteLesson, moveLesson, repeatLesson, saveLessonPlan, setLessonStatus } from '@/app/teacher/actions';
 import { fmtDateTime } from '@/lib/i18n';
@@ -115,7 +115,9 @@ export default function TodayLessonCard({
           ) : (
             <>
               <span className={`pill ${held ? 'ok' : ''}`}>{t(`st_${lesson.status}` as never)}{held && paid ? ` · +${fmtMoney(paid)}` : ''}</span>
-              {status('scheduled', t('undo'), 'small')}
+              {school || markEditable(lesson)
+                ? status('scheduled', t('undo'), 'small')
+                : <span className="muted" style={{ fontSize: 12 }}>{t('markLocked')}</span>}
             </>
           )}
         </div>

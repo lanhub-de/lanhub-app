@@ -1565,3 +1565,24 @@ test('a speaking club is marked held only with how many people came', async () =
   const [after] = await rows(ids.toma, 'select status, attendance from public.lessons where id = $1', [l.id]);
   assert.deepEqual([after.status, after.attendance], ['done', 6]);
 });
+
+test('a teacher changes a mark within 24 hours of setting it; later only the school', async () => {
+  const [l] = await rows(ids.nadiia,
+    `insert into public.lessons (teacher_id, student_id, starts_at, status)
+     values ($1, $2, now() - interval '3 days', 'scheduled') returning id`, [ids.nadiia, ids.lina]);
+  // marked days after the lesson: the 24 hours run from the mark
+  await rows(ids.nadiia, `update public.lessons set status = 'no_show' where id = $1`, [l.id]);
+  await rows(ids.nadiia, `update public.lessons set status = 'cancelled' where id = $1`, [l.id]);
+  await db.query(`update public.lessons set marked_at = now() - interval '25 hours' where id = $1`, [l.id]);
+  await assert.rejects(rows(ids.nadiia, `update public.lessons set status = 'done' where id = $1`, [l.id]));
+  // the rest of the lesson stays hers to fill in
+  await rows(ids.nadiia, `update public.lessons set homework_text = 'S. 12' where id = $1`, [l.id]);
+  await rows(ids.owner, `update public.lessons set status = 'done' where id = $1`, [l.id]);
+  const [after] = await rows(ids.owner, 'select status, homework_text from public.lessons where id = $1', [l.id]);
+  assert.deepEqual([after.status, after.homework_text], ['done', 'S. 12']);
+  // a lesson entered already marked gets its mark time too
+  const [m] = await rows(ids.nadiia,
+    `insert into public.lessons (teacher_id, student_id, starts_at, status)
+     values ($1, $2, now() - interval '1 day', 'cancelled') returning marked_at`, [ids.nadiia, ids.lina]);
+  assert.ok(m.marked_at);
+});

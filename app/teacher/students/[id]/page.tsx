@@ -1,4 +1,4 @@
-import { packageNow, teacherPastRule } from '@/lib/lessons';
+import { markEditable, packageNow, teacherPastRule } from '@/lib/lessons';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Shell from '@/components/Shell';
@@ -8,13 +8,19 @@ import { fmtDate, fmtDateTime } from '@/lib/i18n';
 import { HOMEWORK_COLUMNS, withFileLinks, type Homework } from '@/lib/homework';
 import { asParam, whoseCabinet } from '@/lib/cabinet';
 import { openChat } from '@/app/chat/actions';
-import { saveStudentInfo } from '@/app/teacher/actions';
+import { saveStudentInfo, setLessonStatus } from '@/app/teacher/actions';
 import { Flash } from '@/components/Shell';
 import Submit from '@/components/Submit';
 import ScheduleLesson from '@/components/ScheduleLesson';
 import InviteStudent from '@/components/InviteStudent';
 
-type L = { id: string; starts_at: string; status: string; recording_url: string | null; homework_url: string | null; note: string | null; homework_text: string | null };
+type L = {
+  id: string; starts_at: string; status: string; recording_url: string | null; homework_url: string | null; note: string | null; homework_text: string | null;
+  marked_at: string | null; created_at: string;
+};
+
+// the marks a teacher can switch between in the folder (within 24 hours of marking)
+const MARKS = ['done', 'no_show', 'cancelled', 'force_majeure'];
 
 // A student's folder for the teacher: everything from their lessons in one
 // place: materials, the lessons with recordings, homework and the package.
@@ -32,7 +38,7 @@ export default async function StudentFolder({
   if (!s) notFound();
   const here = `/teacher/students/${id}${q ? `?${q}` : ''}`;
   const from = new Date(Date.now() - 120 * 864e5).toISOString();
-  const lessonsQ = supabase.from('lessons').select('id, starts_at, status, recording_url, homework_url, note, homework_text')
+  const lessonsQ = supabase.from('lessons').select('id, starts_at, status, recording_url, homework_url, note, homework_text, marked_at, created_at')
     .eq('student_id', id).gte('starts_at', from).order('starts_at', { ascending: false }).limit(60);
   const [lessonsRes, notesRes, pkg] = await Promise.all([
     who.pending ? lessonsQ.eq('pending_teacher', who.pending) : lessonsQ.eq('teacher_id', who.id),
@@ -56,6 +62,7 @@ export default async function StudentFolder({
     if (f.files && !materials.has(f.files.id)) materials.set(f.files.id, { ...f.files, on: lessonOf.get(f.lesson_id)?.starts_at ?? '' });
   }
   const notes = (notesRes.data as { notes: string } | null)?.notes ?? '';
+  const isSchool = ['owner', 'manager', 'head_teacher'].includes(profile.role);
   const p = packageNow(pkg.data as { lessons_total: number; lessons_used: number; lessons_left: number; valid_until: string | null; status: string }[] | null);
 
   return (
@@ -119,6 +126,22 @@ export default async function StudentFolder({
                       {h && <span className={`pill ${h.status === 'checked' ? 'ok' : 'warn'}`}>{h.status === 'checked' ? t('hwChecked') : t('hwToCheck')}</span>}
                     </span>
                   </div>
+                  {MARKS.includes(l.status) && (isSchool || markEditable(l)) && (
+                    <details className="mark-change">
+                      <summary>{t('markChange')}</summary>
+                      <div className="row" style={{ gap: 6, marginTop: 8 }}>
+                        {MARKS.filter((m) => m !== l.status).map((m) => (
+                          <form key={m} action={setLessonStatus}>
+                            <input type="hidden" name="id" value={l.id} />
+                            <input type="hidden" name="status" value={m} />
+                            <input type="hidden" name="return_to" value={here} />
+                            <Submit className="small">{t(`st_${m}` as never)}</Submit>
+                          </form>
+                        ))}
+                      </div>
+                      <p className="muted mark-change-hint">{t('markChangeHint')}</p>
+                    </details>
+                  )}
                   {(l.note || l.homework_text) && (
                     <div className="muted" style={{ fontSize: 14 }}>
                       {l.note && <div>{t('lessonTopic')}: {l.note}</div>}

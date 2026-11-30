@@ -3,7 +3,7 @@
 import type { LessonView } from '@/components/LessonRow';
 
 export const LESSON_SELECT =
-  'id, starts_at, duration_min, status, kind, attendance, zoom_url, teacher_id, group_id, student_id, recording_url, homework_url, note, homework_text, students!lessons_student_id_fkey(full_name, level, zoom_url), groups!lessons_group_id_fkey(name, level, tz, zoom_url), profiles!lessons_teacher_id_fkey(full_name), pending_teacher, invites!lessons_pending_teacher_fkey(full_name), program_lessons(n, title, topic, homework_url, vocab_url, slides_url, teacher_note), lesson_pay!lesson_pay_lesson_id_fkey(amount), created_by, created_at, lesson_moves(from_at, day_changed, late, moved_at, from_min, to_min)';
+  'id, starts_at, duration_min, status, kind, attendance, zoom_url, teacher_id, group_id, student_id, recording_url, homework_url, note, homework_text, students!lessons_student_id_fkey(full_name, level, zoom_url), groups!lessons_group_id_fkey(name, level, tz, zoom_url), profiles!lessons_teacher_id_fkey(full_name), pending_teacher, invites!lessons_pending_teacher_fkey(full_name), program_lessons(n, title, topic, homework_url, vocab_url, slides_url, teacher_note), lesson_pay!lesson_pay_lesson_id_fkey(amount), created_by, created_at, marked_at, lesson_moves(from_at, day_changed, late, moved_at, from_min, to_min)';
 
 export type ProgramLessonInfo = {
   n: number; title: string; topic: string | null; homework_url: string | null; vocab_url: string | null;
@@ -23,6 +23,7 @@ export type LessonDb = {
   invites?: { full_name: string } | null;
   created_by?: string | null;
   created_at?: string;
+  marked_at?: string | null;
   lesson_moves?: LessonMove[] | null;
 };
 
@@ -93,4 +94,13 @@ export function packagesByStudent<T extends { student_id: string; status: string
   const by = new Map<string, T[]>();
   for (const p of rows ?? []) by.set(p.student_id, [...(by.get(p.student_id) ?? []), p]);
   return new Map([...by].map(([id, list]) => [id, packageNow(list)!]));
+}
+
+// A teacher may change a lesson's mark within 24 hours after setting it; later
+// only the school changes it (the database checks the same rule).
+export const MARK_EDIT_HOURS = 24;
+export function markEditable(l: { status: string; marked_at?: string | null; created_at?: string | null }): boolean {
+  if (l.status === 'scheduled' || l.status === 'rescheduled') return true;
+  const at = l.marked_at ?? l.created_at;
+  return !!at && Date.now() - new Date(at).getTime() < MARK_EDIT_HOURS * 3600e3;
 }
