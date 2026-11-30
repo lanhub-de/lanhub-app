@@ -1,4 +1,4 @@
-import { markEditable, packageNow, teacherPastRule } from '@/lib/lessons';
+import { holdPlan, markEditable, packageNow, teacherPastRule } from '@/lib/lessons';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Shell from '@/components/Shell';
@@ -43,7 +43,7 @@ export default async function StudentFolder({
   const [lessonsRes, notesRes, pkg] = await Promise.all([
     who.pending ? lessonsQ.eq('pending_teacher', who.pending) : lessonsQ.eq('teacher_id', who.id),
     supabase.from('student_notes').select('notes').eq('student_id', id).maybeSingle(),
-    supabase.from('package_usage').select('lessons_total, lessons_used, lessons_left, valid_until, status').eq('student_id', id).in('status', ['active', 'expired']),
+    supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons').eq('student_id', id).neq('status', 'cancelled'),
   ]);
   const lessons = (lessonsRes.data ?? []) as L[];
   const ids = lessons.map((l) => l.id);
@@ -63,7 +63,10 @@ export default async function StudentFolder({
   }
   const notes = (notesRes.data as { notes: string } | null)?.notes ?? '';
   const isSchool = ['owner', 'manager', 'head_teacher'].includes(profile.role);
-  const p = packageNow(pkg.data as { lessons_total: number; lessons_used: number; lessons_left: number; valid_until: string | null; status: string }[] | null);
+  type Pkg = { student_id: string; lessons_total: number; lessons_used: number; lessons_left: number; valid_until: string | null; status: string; paid_lessons: number | null };
+  const pkgs = (pkg.data ?? []) as Pkg[];
+  const p = packageNow(pkgs.filter((x) => x.status === 'active' || x.status === 'expired'));
+  const onHold = holdPlan(pkgs).onHold.has(id);
 
   return (
     <Shell profile={profile} t={t} active="/teacher">
@@ -192,6 +195,7 @@ export default async function StudentFolder({
           </form>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>{t('mePackage')}</h2>
+            {onHold && <div className="attention hold-note" style={{ marginBottom: 8 }}>{t('holdLong')}</div>}
             {p ? (
               <>
                 <div className="big" style={{ color: 'var(--red)' }}>{t('lessonsLeft', { n: p.lessons_left })}</div>
@@ -199,7 +203,7 @@ export default async function StudentFolder({
                 {p.valid_until && <div className="muted">{t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}</div>}
                 {p.status === 'expired' && <div className="attention" style={{ marginTop: 8 }}>{t('pkgSpeedUp')}</div>}
               </>
-            ) : <p className="muted" style={{ margin: 0 }}>{t('noPackage')}</p>}
+            ) : !onHold && <p className="muted" style={{ margin: 0 }}>{t('noPackage')}</p>}
           </div>
         </aside>
       </div>

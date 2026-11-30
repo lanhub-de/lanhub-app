@@ -29,10 +29,12 @@ function localValue(iso: string) {
 // An individual lesson in the teacher's day, as in the mockup: the time, who,
 // and three buttons. Anything else (cancelled in time, force majeure) under "…".
 export default function TodayLessonCard({
-  lesson, t, locale, returnTo, showDay, materials = [], library = [], userId, teacherZoom, school = false,
+  lesson, t, locale, returnTo, showDay, materials = [], library = [], userId, teacherZoom, school = false, hold = false,
 }: {
   lesson: LessonDb; t: T; locale: Locale; returnTo: string; showDay?: boolean;
   materials?: FileRef[]; library?: FileRef[]; userId?: string; teacherZoom?: string | null; school?: boolean;
+  // the student's package is used up and there is no new one yet: no lessons for now
+  hold?: boolean;
 }) {
   const zoom = zoomOf(lesson, teacherZoom);
   const paid = lesson.lesson_pay?.amount != null && Number(lesson.lesson_pay.amount) > 0 ? Number(lesson.lesson_pay.amount) : null;
@@ -122,6 +124,7 @@ export default function TodayLessonCard({
           )}
         </div>
       </div>
+      {hold && lesson.status === 'scheduled' && <div className="attention hold-note">{t('holdLesson')}</div>}
       <div className="today-bottom">
         <span className="row" style={{ gap: 14 }}>
           {zoom

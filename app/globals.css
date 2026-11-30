@@ -748,3 +748,7 @@ details.waiting[open] > summary::after { transform: rotate(180deg); }
 .mark-change > summary { font-size: 13px; }
 .mark-change button::first-letter { text-transform: uppercase; }
 .mark-change-hint { font-size: 12px; margin: 6px 0 0; }
+
+/* package used up, no new one yet: the teacher holds lessons for now */
+.ms-state.hold { color: var(--red); font-weight: 600; }
+.hold-note { font-size: 14px; }

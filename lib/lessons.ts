@@ -104,3 +104,42 @@ export function markEditable(l: { status: string; marked_at?: string | null; cre
   const at = l.marked_at ?? l.created_at;
   return !!at && Date.now() - new Date(at).getTime() < MARK_EDIT_HOURS * 3600e3;
 }
+
+// How many hours a lesson takes from a package (the database's lesson_units).
+export const lessonUnits = (min: number | null | undefined) => Math.round(((min || 60) / 60) * 100) / 100;
+
+// When a student's paid lessons are used up and there is no new package yet,
+// the managers are waiting for a decision on renewing, so the teacher holds
+// lessons with her for now. `onHold`: students in that state (only students
+// who have had a package; a brand-new student without one is left alone).
+// `held`: booked individual lessons that no longer fit in what is paid,
+// counted in order from the earliest.
+export type PkgLeft = { student_id: string; status: string; lessons_total: number; lessons_used: number | string; paid_lessons?: number | null };
+export function holdPlan(
+  pkgs: PkgLeft[] | null | undefined,
+  lessons: { id: string; student_id?: string | null; group_id?: string | null; status: string; starts_at: string; duration_min?: number | null; kind?: string }[] = [],
+): { onHold: Set<string>; held: Set<string> } {
+  const had = new Set<string>();
+  const left = new Map<string, number>();
+  for (const p of pkgs ?? []) {
+    if (p.status === 'cancelled') continue;
+    had.add(p.student_id);
+    if (p.status === 'active' || p.status === 'expired') {
+      const cap = p.paid_lessons ?? p.lessons_total;
+      left.set(p.student_id, (left.get(p.student_id) ?? 0) + Math.max(0, cap - Number(p.lessons_used)));
+    }
+  }
+  const onHold = new Set([...had].filter((id) => (left.get(id) ?? 0) <= 0));
+  const held = new Set<string>();
+  const taken = new Map<string, number>();
+  const booked = lessons
+    .filter((l) => l.student_id && !l.group_id && l.status === 'scheduled' && (!l.kind || l.kind === 'individual') && had.has(l.student_id))
+    .sort((a, b) => a.starts_at.localeCompare(b.starts_at));
+  for (const l of booked) {
+    const sid = l.student_id!;
+    const sum = (taken.get(sid) ?? 0) + lessonUnits(l.duration_min);
+    taken.set(sid, sum);
+    if (sum > (left.get(sid) ?? 0) + 1e-9) held.add(l.id);
+  }
+  return { onHold, held };
+}

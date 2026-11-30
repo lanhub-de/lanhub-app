@@ -9,7 +9,7 @@ import { requireProfile, TEACHING } from '@/lib/session';
 import { currentMonthStart, fmtDate, fmtDateTime, fmtMoney, fmtMonth, kyivLocalToIso, SCHOOL_TZ } from '@/lib/i18n';
 import { openChat } from '@/app/chat/actions';
 import { setStudentLevel } from './actions';
-import { LESSON_SELECT as select, packagesByStudent, teacherPastRule, type LessonDb } from '@/lib/lessons';
+import { LESSON_SELECT as select, holdPlan, packagesByStudent, teacherPastRule, type LessonDb } from '@/lib/lessons';
 import { asParam, CabinetSwitch, onlyTheirs, whoseCabinet } from '@/lib/cabinet';
 import Submit from '@/components/Submit';
 import DiagnosticForm from '@/components/DiagnosticForm';
@@ -47,7 +47,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
       .limit(8).returns<LessonDb[]>(),
     supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, schedule_note').eq('status', 'active').order('full_name'),
     theirs(supabase.from('group_overview').select('id, name, kind, members, lessons_total, lessons_done, tz, days, start_time')).eq('active', true).order('name'),
-    supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status').in('status', ['active', 'expired']),
+    supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons').neq('status', 'cancelled'),
     supabase.from('monthly_payouts').select('total, lessons_count, currency').eq('teacher_id', who.id).eq('month', month),
     who.pending ? Promise.resolve({ data: [] as PayLine[] })
       : supabase.from('lesson_pay')
@@ -115,12 +115,14 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
         userId={profile.id} school={isSchool} materials={materialsOf(l.id)} library={libraryRefs} />
     : <TodayLessonCard key={l.id} lesson={l} t={t} locale={profile.locale} returnTo={here} showDay={showDay}
         materials={materialsOf(l.id)} library={libraryRefs} userId={profile.id} teacherZoom={teacherZoom}
-        school={isSchool} />;
+        school={isSchool} hold={hold.held.has(l.id)} />;
 
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
   const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
-  const pkgByStudent = packagesByStudent(packages.data);
+  const pkgByStudent = packagesByStudent((packages.data ?? []).filter((p) => p.status === 'active' || p.status === 'expired'));
+  // package used up and no new one yet: the managers wait for a decision, no lessons for now
+  const hold = holdPlan(packages.data, [...(unmarked.data ?? []), ...(ahead.data ?? [])]);
   // students with lessons left but nothing in the last or next two weeks: the
   // teacher writes to them and offers to finish the package
   const ago14 = new Date(now.getTime() - 14 * 864e5).toISOString();
@@ -129,7 +131,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
         .neq('status', 'cancelled').gte('starts_at', ago14).lte('starts_at', in14))
     : { data: [] as { student_id: string | null }[] };
   const near = new Set((nearRows ?? []).map((r) => r.student_id));
-  const idle = myStudents.filter((s) => Number(pkgByStudent.get(s.id)?.lessons_left ?? 0) > 0 && !near.has(s.id));
+  const idle = myStudents.filter((s) => Number(pkgByStudent.get(s.id)?.lessons_left ?? 0) > 0 && !near.has(s.id) && !hold.onHold.has(s.id));
   const payRow = pay.data?.[0];
   // this month's pay, one line per student or group: "Наталя · A2 · 3 × 450"
   const byWho = new Map<string, { n: number; sum: number; rate: Set<number> }>();
@@ -331,11 +333,17 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                         <div className={`ms-bar ${ending ? 'ending' : ''}`} aria-hidden="true">
                           <span style={{ width: `${(used / Math.max(p.lessons_total, 1)) * 100}%` }} />
                         </div>
-                        <div className={`ms-state ${ending ? 'ending' : ''}`} title={p.status === 'expired' ? t('pkgSpeedUp') : undefined}>
-                          {t('msLeftOf', { n: p.lessons_left, total: p.lessons_total })}
-                          {p.valid_until ? ` · ${t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}` : ''}
-                        </div>
+                        {hold.onHold.has(s.id) ? (
+                          <div className="ms-state hold" title={t('holdLong')}>{t('msHold')}</div>
+                        ) : (
+                          <div className={`ms-state ${ending ? 'ending' : ''}`} title={p.status === 'expired' ? t('pkgSpeedUp') : undefined}>
+                            {t('msLeftOf', { n: p.lessons_left, total: p.lessons_total })}
+                            {p.valid_until ? ` · ${t(p.status === 'expired' ? 'pkgMonthOver' : 'validUntil', { date: fmtDate(p.valid_until, profile.locale) })}` : ''}
+                          </div>
+                        )}
                       </>
+                    ) : hold.onHold.has(s.id) ? (
+                      <div className="ms-state hold" title={t('holdLong')}>{t('msHold')}</div>
                     ) : (
                       <div className="ms-state none">{t('msNoPackage')}</div>
                     )}
