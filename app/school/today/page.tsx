@@ -35,9 +35,9 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
         <div className="mgr-main">
           <ManagerTasks tasks={tasks} t={t} locale={profile.locale} nameOf={nameOf} returnTo="/school/today" insta={data.insta} />
           {waiting.length > 0 && (
-            <section className="card waiting">
-              <h2 style={{ marginTop: 0 }}>{t('tWaitingTitle')} · {waiting.length}</h2>
-              <p className="muted" style={{ marginTop: -6, fontSize: 13 }}>{t('tWaitingHint')}</p>
+            <details className="card waiting">
+              <summary>{t('tWaitingTitle')} · {waiting.length}</summary>
+              <p className="muted" style={{ marginTop: 0, fontSize: 13 }}>{t('tWaitingHint')}</p>
               {waiting.map((w) => (
                 <div key={`${w.kind}-${w.ref}`} className="waiting-row">
                   <span className="task-dot" style={{ background: TASK_COLOR[w.kind] }} aria-hidden="true" />
@@ -51,7 +51,7 @@ export default async function TodayPage({ searchParams }: { searchParams: Promis
                   </span>
                 </div>
               ))}
-            </section>
+            </details>
           )}
         </div>
         <aside className="mgr-side">
