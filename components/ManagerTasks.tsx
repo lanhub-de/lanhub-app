@@ -8,6 +8,7 @@ import Submit from '@/components/Submit';
 import Insta from '@/components/Insta';
 
 const fmtN = (n: number | undefined) => String(Math.round((n ?? 0) * 100) / 100).replace('.', ',');
+const fmtTime = (iso: string) => new Intl.DateTimeFormat('uk-UA', { hour: '2-digit', minute: '2-digit', timeZone: SCHOOL_TZ }).format(new Date(iso));
 const fmtDay = (iso: string, locale: Locale) => new Intl.DateTimeFormat(locale === 'uk' ? 'uk-UA' : 'en-GB', { day: 'numeric', month: 'short', timeZone: SCHOOL_TZ }).format(new Date(iso));
 
 export function Meter({ used, total, color, paid }: { used: number; total: number; color: string; paid?: number | null }) {
@@ -67,8 +68,12 @@ export default function ManagerTasks({
                       <span className="muted">{[s.level, teacher].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>
                       {insta?.get(s.id) && <> · <Insta handle={insta.get(s.id)} /></>}</div>
                     <div className="task-sub">
-                      {kind === 'diagnostic' && t('tDiagSub', { date: fmtDateTime(task.lesson!.starts_at, locale) })}
-                      {kind === 'last' && ((task.left ?? 1) <= 0 ? t('tLastDone') : task.next ? t('tLastSub', { date: fmtDateTime(task.next, locale) }) : t('tLastNoDate'))}
+                      {kind === 'diagnostic' && (task.today
+                        ? t('tDiagToday', { time: fmtTime(task.today) })
+                        : t('tDiagSub', { date: fmtDateTime(task.lesson!.starts_at, locale) }))}
+                      {kind === 'last' && ((task.left ?? 1) <= 0
+                        ? (task.today ? t('tLastToday', { time: fmtTime(task.today) }) : t('tLastDone'))
+                        : task.next ? t('tLastSub', { date: fmtDateTime(task.next, locale) }) : t('tLastNoDate'))}
                       {kind === 'feedback' && t('tFeedbackSub', { used: fmtN(task.used), total: task.total ?? 0 })}
                       {kind === 'payment' && t('tPaySub', { paid: task.paid ?? 0, total: task.total ?? 0, used: fmtN(task.used) })}
                       {kind === 'renewal' && (task.expired
@@ -77,6 +82,7 @@ export default function ManagerTasks({
                       {kind === 'renewal' && task.uncovered ? ` · ${t('tUncovered', { n: task.uncovered })}` : ''}
                       {kind === 'nopackage' && t('tNoPkgSub', { done: task.uncovered ?? 0, planned: task.planned ?? 0 })}
                       {kind !== 'last' && kind !== 'diagnostic' && task.next ? ` · ${t('tNext', { date: fmtDateTime(task.next, locale) })}` : ''}
+                      {task.today && kind !== 'diagnostic' && !(kind === 'last' && (task.left ?? 1) <= 0) ? ` · ${t('tTodayAt', { time: fmtTime(task.today) })}` : ''}
                     </div>
                   </div>
                   {task.total != null && task.used != null && kind !== 'renewal' && (

@@ -38,6 +38,8 @@ export type Task = {
   kind: TaskKind; ref: string; student: Stu; teacherId: string | null; pkg?: Pkg;
   used?: number; total?: number; left?: number; paid?: number | null;
   next?: string | null; planned?: number; uncovered?: number; lesson?: Les; ended?: string | null; expired?: boolean;
+  // the lesson today that has not happened yet (the task is up from the morning; write after it)
+  today?: string | null;
 };
 export type CalEvent = { day: string; kind: TaskKind | 'ends'; student: Stu; at: string };
 
@@ -112,6 +114,11 @@ export function buildTasks(d: ManagerData, now = new Date()) {
 
   const tasks: Task[] = [];
   const events: CalEvent[] = [];
+  // The to-do list counts a lesson as held from the morning of its day (Kyiv): the managers see
+  // the day's asks when they start, the task shows the lesson's time, and they write after it.
+  // The calendar keeps the real clock.
+  const today = kyivDay(now);
+  const due = (iso: string) => kyivDay(iso) <= today;
 
   for (const s of d.students) {
     // not continuing: she takes the rest of her package, nobody writes to her
@@ -122,15 +129,17 @@ export function buildTasks(d: ManagerData, now = new Date()) {
     const open = list.filter((p) => (p.status === 'active' || p.status === 'expired') && num(p.lessons_left) > 0);
     const cur = open.find((p) => p.status === 'active') ?? open[0] ?? null;
     const hasNext = cur ? open.some((p) => p !== cur) : false;
-    // a lesson whose time is over counts as held for the to-do list, even before
-    // the teacher marks it (she has 24 h): the manager writes right after it
+    // a lesson counts as held even before the teacher marks it (she has 24 h); for the
+    // to-do list already from the morning of its day
     const all = cur?.group_id ? (nextByPair.get(cur.group_id) ?? []) : (nextBy.get(s.id) ?? []);
     const over = (l: Les) => new Date(l.starts_at).getTime() + (l.duration_min || 60) * 60e3 <= now.getTime();
-    const held = all.filter(over);
-    const planned = all.filter((l) => !over(l));
+    const held = all.filter((l) => due(l.starts_at));
+    const planned = all.filter((l) => !due(l.starts_at));
+    const comingNow = all.filter((l) => !over(l));
+    const laterToday = comingNow.find((l) => due(l.starts_at))?.starts_at ?? null;
     const next = planned[0]?.starts_at ?? null;
     const shownAs = pairName(cur ?? list[list.length - 1]);
-    const base = { student: shownAs ? { ...s, full_name: shownAs } : s, teacherId: s.teacher_id, next, planned: planned.length };
+    const base = { student: shownAs ? { ...s, full_name: shownAs } : s, teacherId: s.teacher_id, next, planned: comingNow.length, today: laterToday };
 
     if (cur) {
       const used = num(cur.lessons_used) + held.reduce((sum, l) => sum + units(l.duration_min), 0);
@@ -146,9 +155,9 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       if (!hasNext && left <= lastSize) push({ kind: 'last', ref: cur.package_id, ...info });
       if (total >= 4 && used >= total / 2 && used < total / 2 + 2 && left > 1) push({ kind: 'feedback', ref: cur.package_id, ...info });
       if (cur.paid_lessons != null && cur.paid_lessons < total && used >= cur.paid_lessons - 1) push({ kind: 'payment', ref: cur.package_id, ...info });
-      // the calendar: which planned lesson is the half, the last paid one, the last one
-      let cum = used;
-      for (const l of planned) {
+      // the calendar (real clock): which coming lesson is the half, the last paid one, the last one
+      let cum = num(cur.lessons_used) + all.filter(over).reduce((sum, l) => sum + units(l.duration_min), 0);
+      for (const l of comingNow) {
         const before = cum;
         cum += units(l.duration_min);
         const day = kyivDay(l.starts_at);
@@ -165,7 +174,7 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       const latest = list[list.length - 1];
       const ended = list.map((p) => p.valid_until).filter(Boolean).sort().at(-1) ?? null;
       push({ kind: 'renewal', ref: latest.package_id, ...base, pkg: latest, ended, expired: false, uncovered: uncoveredBy.get(s.id) ?? 0, left: 0 });
-    } else if (!cur && (s.teacher_id || s.pending_teacher) && ((uncoveredBy.get(s.id) ?? 0) > 0 || planned.length > 0)) {
+    } else if (!cur && (s.teacher_id || s.pending_teacher) && ((uncoveredBy.get(s.id) ?? 0) > 0 || comingNow.length > 0)) {
       // lessons with no package to count from
       push({ kind: 'nopackage', ref: s.id, ...base, uncovered: uncoveredBy.get(s.id) ?? 0 });
     }
@@ -175,14 +184,14 @@ export function buildTasks(d: ManagerData, now = new Date()) {
   for (const l of d.diagnostics) {
     const s = l.student_id ? stuById.get(l.student_id) : undefined;
     if (!s) continue;
-    if (l.status === 'scheduled' && new Date(l.starts_at) > now) {
-      events.push({ day: kyivDay(l.starts_at), kind: 'diagnostic', student: s, at: l.starts_at });
-      continue;
-    }
-    if (l.status !== 'done' || s.status !== 'active') continue;
+    const ahead = l.status === 'scheduled' && new Date(l.starts_at) > now;
+    if (ahead) events.push({ day: kyivDay(l.starts_at), kind: 'diagnostic', student: s, at: l.starts_at });
+    // a task from the morning of its day; one not marked yet still counts for a week
+    const unmarked = l.status === 'scheduled' && due(l.starts_at) && new Date(l.starts_at).getTime() > now.getTime() - 7 * 864e5;
+    if ((l.status !== 'done' && !unmarked) || s.status !== 'active') continue;
     const bought = (pk.get(s.id) ?? []).some((p) => new Date(p.created_at).getTime() > new Date(l.starts_at).getTime() - 864e5);
     if (bought) continue;
-    push({ kind: 'diagnostic', ref: l.id, student: s, teacherId: l.teacher_id, lesson: l, next: null });
+    push({ kind: 'diagnostic', ref: l.id, student: s, teacherId: l.teacher_id, lesson: l, next: null, today: ahead ? l.starts_at : null });
   }
 
   tasks.sort((a, b) => TASK_ORDER.indexOf(a.kind) - TASK_ORDER.indexOf(b.kind)
