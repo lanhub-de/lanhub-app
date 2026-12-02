@@ -203,6 +203,22 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                 school={profile.role === 'owner'} />}
             </span>
           </div>
+          {/* school notices: at the top of the day, in full, until she hides them */}
+          {notices.map((n) => (
+            <div key={n.id} className="card staff-banner" role="status">
+              <strong className="staff-banner-title">{n.title}</strong>
+              <p>{n.body}</p>
+              <span className="row" style={{ gap: 8 }}>
+                {n.folder_id && <Link href={`/library?f=${n.folder_id}`} className="btn primary">{t('noticeOpenFolder')}</Link>}
+                {!who.viewing && (
+                  <form action={dismissNotice}>
+                    <input type="hidden" name="id" value={n.id} />
+                    <Submit>{t('noticeGotIt')}</Submit>
+                  </form>
+                )}
+              </span>
+            </div>
+          ))}
           {noLevel.length > 0 && (
             <div className="card attention level-missing">
               <strong>{t('levelMissingTitle')}</strong>
@@ -300,21 +316,6 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
           <div className="card">
             <h2 style={{ marginTop: 0 }}>{t('notifications')}</h2>
             <div className="stack" style={{ gap: 8 }}>
-              {notices.map((n) => (
-                <div key={n.id} className="notice staff-notice">
-                  <strong>{n.title}</strong>
-                  <span>{n.body}</span>
-                  <span className="row" style={{ gap: 8, marginTop: 6 }}>
-                    {n.folder_id && <Link href={`/library?f=${n.folder_id}`} className="btn small primary">{t('noticeOpenFolder')}</Link>}
-                    {!who.viewing && (
-                      <form action={dismissNotice}>
-                        <input type="hidden" name="id" value={n.id} />
-                        <Submit className="small">{t('noticeGotIt')}</Submit>
-                      </form>
-                    )}
-                  </span>
-                </div>
-              ))}
               {chats.slice(0, 3).map((c) => (
                 <Link key={c.id} href={`/chat?c=${c.id}`} className="notice">
                   <strong>{t('wroteYou', { name: c.title })}</strong>

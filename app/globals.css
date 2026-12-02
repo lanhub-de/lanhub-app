@@ -757,4 +757,6 @@ details.waiting[open] > summary::after { transform: rotate(180deg); }
 .ms-leaving { color: var(--red); }
 
 /* a notice from the school in the teacher's cabinet */
-.staff-notice { border-left: 3px solid var(--red); }
+.staff-banner { display: flex; flex-direction: column; gap: 8px; background: var(--rose); border: 1px solid #ecc9c3; border-left: 5px solid var(--red); }
+.staff-banner-title { font-size: 18px; line-height: 1.3; color: var(--red-deep, var(--red)); }
+.staff-banner p { margin: 0; color: #5a3a35; line-height: 1.5; white-space: pre-line; }
