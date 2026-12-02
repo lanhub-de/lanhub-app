@@ -123,14 +123,17 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
   const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
-  // school notices for her own cabinet; one that points to a library folder waits until it has files
+  // school notices; one that points to a library folder waits until it has files. The owner or
+  // head teacher looking at a teacher's cabinet sees them as that teacher does (hidden once she
+  // has hidden them), only without the button to hide them
   type Notice = { id: string; title: string; body: string; folder_id: string | null };
   let notices: Notice[] = [];
-  if (!who.viewing) {
+  {
     const today = new Date().toISOString().slice(0, 10);
     const [{ data: ns }, { data: reads }] = await Promise.all([
       supabase.from('staff_notices').select('id, title, body, folder_id').or(`ends_on.is.null,ends_on.gte.${today}`).order('created_at', { ascending: false }).returns<Notice[]>(),
-      supabase.from('staff_notice_reads').select('notice_id').eq('profile_id', profile.id),
+      who.pending ? Promise.resolve({ data: [] as { notice_id: string }[] })
+        : supabase.from('staff_notice_reads').select('notice_id').eq('profile_id', who.id),
     ]);
     const read = new Set((reads ?? []).map((r) => r.notice_id));
     const open = (ns ?? []).filter((n) => !read.has(n.id));
@@ -303,10 +306,12 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                   <span>{n.body}</span>
                   <span className="row" style={{ gap: 8, marginTop: 6 }}>
                     {n.folder_id && <Link href={`/library?f=${n.folder_id}`} className="btn small primary">{t('noticeOpenFolder')}</Link>}
-                    <form action={dismissNotice}>
-                      <input type="hidden" name="id" value={n.id} />
-                      <Submit className="small">{t('noticeGotIt')}</Submit>
-                    </form>
+                    {!who.viewing && (
+                      <form action={dismissNotice}>
+                        <input type="hidden" name="id" value={n.id} />
+                        <Submit className="small">{t('noticeGotIt')}</Submit>
+                      </form>
+                    )}
                   </span>
                 </div>
               ))}
