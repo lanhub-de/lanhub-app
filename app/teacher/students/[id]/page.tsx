@@ -1,4 +1,4 @@
-import { holdPlan, markEditable, packageNow, teacherPastRule } from '@/lib/lessons';
+import { bookingRooms, holdPlan, markEditable, packageNow, teacherPastRule } from '@/lib/lessons';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import Shell from '@/components/Shell';
@@ -69,6 +69,7 @@ export default async function StudentFolder({
   const pkgs = (pkg.data ?? []) as Pkg[];
   const p = packageNow(pkgs.filter((x) => x.status === 'active' || x.status === 'expired'));
   const onHold = holdPlan(pkgs, [], new Set(s.leaves_after_package ? [id] : [])).onHold.has(id);
+  const room = readOnly ? undefined : (await bookingRooms(supabase, [id])).get(id);
 
   return (
     <Shell profile={profile} t={t} active="/teacher">
@@ -79,7 +80,7 @@ export default async function StudentFolder({
           <p className="muted" style={{ marginTop: 0 }}>{[s.level, s.market === 'intl' ? t('market_intl') : t('market_ua'), s.schedule_note].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="row">
-          {!readOnly && <ScheduleLesson t={t} locale={profile.locale} returnTo={here} students={[{ id: s.id, name: s.full_name, level: s.level, left: p?.lessons_left ?? null }]} preselect={`s:${s.id}`}
+          {!readOnly && <ScheduleLesson t={t} locale={profile.locale} returnTo={here} students={[{ id: s.id, name: s.full_name, level: s.level, left: room ?? null }]} preselect={`s:${s.id}`}
             teacherId={who.viewing && !who.pending ? who.id : undefined} pending={who.pending} pastRule={teacherPastRule(profile.role)}
             school={profile.role === 'owner'} />}
           <Link href={`/students/${s.id}/preview`} className="btn">👁 {t('viewAsStudent')}</Link>

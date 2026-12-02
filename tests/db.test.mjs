@@ -83,6 +83,14 @@ before(async () => {
     [ids.nadiia, ids.toma]);
 });
 
+// a new student of this teacher with a package of n lessons (the school adds both)
+async function studentWithPackage(teacher, n, name = 'Студентка з пакетом') {
+  const [st] = await rows(ids.manager,
+    `insert into public.students (full_name, level, teacher_id) values ($1, 'A2', $2) returning id`, [name, teacher]);
+  await rows(ids.manager, 'insert into public.packages (student_id, lessons_total) values ($1, $2)', [st.id, n]);
+  return st.id;
+}
+
 test('migration created viewer codes for every person', async () => {
   const r = await db.query('select viewer_code from public.profiles order by viewer_code');
   assert.deepEqual(r.rows.map((x) => x.viewer_code), ['LH-01', 'LH-02', 'LH-03', 'LH-04', 'LH-05']);
@@ -929,7 +937,7 @@ test('file rules never trip over folders that are not ids', async () => {
 });
 
 test('lesson materials: the teacher attaches a file to an individual lesson, only that student opens it', async () => {
-  const [lesson] = await rows(ids.owner,
+  const { rows: [lesson] } = await db.query(
     `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '1 day') returning id`,
     [ids.toma, ids.sarah]);
   const [own] = await rows(ids.toma,
@@ -958,7 +966,7 @@ test('student info: the teacher saves links and notes; the student sees her link
 test("individual lessons use the lesson's Zoom, else the student's, else the teacher's room", async () => {
   await rows(ids.toma, `insert into public.teacher_settings (teacher_id, zoom_url) values ($1, 'https://zoom.example/toma')
     on conflict (teacher_id) do update set zoom_url = excluded.zoom_url`, [ids.toma]);
-  const [l] = await rows(ids.owner,
+  const { rows: [l] } = await db.query(
     `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '2 days') returning id`,
     [ids.toma, ids.sarah]);
   const [{ lesson_zoom: z1 }] = await rows(ids.toma, 'select public.lesson_zoom($1)', [l.id]);
@@ -1050,7 +1058,7 @@ test('team-only files (teacher guides): the team opens them, students never get 
   const [guide] = await rows(ids.agata,
     `insert into public.files (title, storage_path, staff_only) values ('A1.1 методичка', 'library/a11-guide.pdf', true) returning id`);
   assert.equal((await rows(ids.nadiia, 'select title from public.files where id = $1', [guide.id])).length, 1);
-  const [lesson] = await rows(ids.owner,
+  const { rows: [lesson] } = await db.query(
     `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '2 days') returning id`,
     [ids.toma, ids.sarah]);
   const err = await fails(ids.toma, 'insert into public.lesson_files (lesson_id, file_id) values ($1, $2)', [lesson.id, guide.id]);
@@ -1146,8 +1154,9 @@ test('every move is kept; another day and late moves are marked; marked lessons 
 
 test('a teacher deletes her own wrong booking only before it starts and within a day of booking', async () => {
   const exists = async (id) => (await rows(ids.owner, 'select 1 from public.lessons where id = $1', [id])).length === 1;
+  const who = await studentWithPackage(ids.nadiia, 12);
   const book = async (uid, when) => (await rows(uid,
-    `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, ${when}) returning id`, [ids.nadiia, ids.lina]))[0].id;
+    `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, ${when}) returning id`, [ids.nadiia, who]))[0].id;
 
   const mine = await book(ids.nadiia, "now() + interval '2 days'");
   await rows(ids.nadiia, 'delete from public.lessons where id = $1', [mine]);
@@ -1189,9 +1198,10 @@ test('library links: the team sees them, the owner and head teacher add them', a
 });
 
 test('a booked lesson’s length changes like its time: kept in the history, not after it is marked', async () => {
+  const who = await studentWithPackage(ids.nadiia, 8);
   const [l] = await rows(ids.nadiia,
     `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, ${KYIV_10AM_IN_3_DAYS}) returning id`,
-    [ids.nadiia, ids.lina]);
+    [ids.nadiia, who]);
   await rows(ids.nadiia, 'update public.lessons set duration_min = 90 where id = $1', [l.id]);
   const [m] = await rows(ids.owner, 'select from_min, to_min, day_changed, late from public.lesson_moves where lesson_id = $1', [l.id]);
   assert.deepEqual([m.from_min, m.to_min, m.day_changed, m.late], [60, 90, false, false]);
@@ -1602,6 +1612,7 @@ test('the head teacher changes lessons only like any teacher: her own, under the
   // her own lesson that was held: not deleted, and the mark is hers to change for 24 hours only
   const [mine] = await rows(ids.manager,
     `insert into public.students (full_name, level, teacher_id) values ('Учениця Агати', 'B1', $1) returning id`, [ids.agata]);
+  await rows(ids.manager, 'insert into public.packages (student_id, lessons_total) values ($1, 8)', [mine.id]);
   const [own] = await rows(ids.agata,
     `insert into public.lessons (teacher_id, student_id, starts_at, status) values ($1, $2, now() - interval '3 days', 'done') returning id`, [ids.agata, mine.id]);
   assert.equal((await rows(ids.agata, 'delete from public.lessons where id = $1 returning id', [own.id])).length, 0);
@@ -1666,4 +1677,40 @@ test('a school notice reaches the teachers, each can hide it for herself, only t
   await rows(ids.nadiia, 'insert into public.staff_notice_reads (notice_id) values ($1)', [n.id]);
   assert.equal((await rows(ids.toma, 'select * from public.staff_notice_reads')).length, 0);
   assert.equal((await rows(ids.owner, 'select * from public.staff_notice_reads where notice_id = $1', [n.id])).length, 1);
+});
+
+test('lessons are planned only within a package: no package, no booking', async () => {
+  const [none] = await rows(ids.manager,
+    `insert into public.students (full_name, level, teacher_id) values ('Без пакета', 'A2', $1) returning id`, [ids.toma]);
+  const book = (uid, sid, extra = '') => rows(uid,
+    `insert into public.lessons (teacher_id, student_id, starts_at${extra ? ', duration_min' : ''})
+     values ($1, $2, now() + interval '3 days'${extra ? `, ${extra}` : ''}) returning id`, [ids.toma, sid]);
+  // no package: neither the teacher nor the school books a lesson
+  assert.match(await fails(ids.toma, `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '3 days')`, [ids.toma, none.id]), /Без пакета/);
+  assert.match(await fails(ids.manager, `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '3 days')`, [ids.toma, none.id]), /Без пакета/);
+  // the school still books a diagnostic or a trial without one
+  await rows(ids.manager, `insert into public.lessons (teacher_id, student_id, starts_at, kind) values ($1, $2, now() + interval '1 day', 'diagnostic')`, [ids.toma, none.id]);
+  // a package of 3: three lessons booked, a 90-minute one counts 1.5
+  const sid = await studentWithPackage(ids.toma, 3, 'Три заняття');
+  const [{ room: r0 }] = await rows(ids.toma, 'select room from public.booking_room($1)', [[sid]]);
+  assert.equal(Number(r0), 3);
+  const first = (await book(ids.toma, sid))[0].id;
+  await book(ids.toma, sid, '90');
+  assert.match(await fails(ids.toma, `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '4 days')`, [ids.toma, sid]), /Без пакета/);
+  await book(ids.toma, sid, '30');
+  assert.equal(Number((await rows(ids.toma, 'select room from public.booking_room($1)', [[sid]]))[0].room), 0);
+  // a whole batch fails together when it does not fit
+  assert.ok(await fails(ids.toma, `insert into public.lessons (teacher_id, student_id, starts_at) values ($1, $2, now() + interval '5 days'), ($1, $2, now() + interval '6 days')`, [ids.toma, sid]));
+  // holding a booked lesson changes nothing; cancelling it frees the place
+  await db.query(`update public.lessons set starts_at = now() - interval '2 hours' where id = $1`, [first]);
+  await rows(ids.toma, `update public.lessons set status = 'done' where id = $1`, [first]);
+  assert.equal(Number((await rows(ids.toma, 'select room from public.booking_room($1)', [[sid]]))[0].room), 0);
+  const second = (await rows(ids.owner, `select id from public.lessons where student_id = $1 and duration_min = 90`, [sid]))[0].id;
+  await rows(ids.toma, `update public.lessons set status = 'cancelled' where id = $1`, [second]);
+  assert.equal(Number((await rows(ids.toma, 'select room from public.booking_room($1)', [[sid]]))[0].room), 1.5);
+  await book(ids.toma, sid);
+  // another teacher learns nothing about someone else's student
+  assert.equal((await rows(ids.nadiia, 'select * from public.booking_room($1)', [[sid]])).length, 0);
+  // a lesson entered afterwards, already held, is not a booking
+  await rows(ids.manager, `insert into public.lessons (teacher_id, student_id, starts_at, status) values ($1, $2, now() - interval '1 day', 'done')`, [ids.toma, none.id]);
 });

@@ -8,7 +8,7 @@ export type Pick = BookingWho;
 export function bookingLabels(t: T): BookingLabels {
   return {
     whoWith: t('whoWith'), once: t('bookOnce'), regular: t('bookRegular'), when: t('whenKyiv'), days: t('bookDays'),
-    from: t('bookFrom'), count: t('bookCount'), preview: t('bookPreview'), left: t('bookLeft'), over: t('bookOver'),
+    from: t('bookFrom'), count: t('bookCount'), preview: t('bookPreview'), left: t('bookLeft'), over: t('bookOver'), none: t('bookNone'), noRoom: t('bookNoRoom'),
     pickDay: t('bookPickDay'), duration: t('duration'), min: t('minShort'),
     whenIn: t('whenIn'), daysIn: t('daysIn'), tzNames: { 'Europe/Vienna': t('groupTime'), 'Europe/Kyiv': t('kyivTime') },
   };
@@ -16,7 +16,7 @@ export function bookingLabels(t: T): BookingLabels {
 
 // "Schedule a lesson": for teachers without a fixed timetable, a lesson is
 // booked when it is agreed. Once, or regularly on several weekdays for as many
-// lessons as the package has left. The school can also book trials and
+// lessons as the package has left: lessons are planned only within a package. The school can also book trials and
 // diagnostics, and lessons for an invited teacher who has not signed in yet.
 export default function ScheduleLesson({
   t, locale, returnTo, students, groups = [], preselect, teacherId, pending, school, align = 'right', label, pastRule,

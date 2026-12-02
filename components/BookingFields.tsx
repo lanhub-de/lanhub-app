@@ -3,9 +3,10 @@ import { useMemo, useState } from 'react';
 
 export type BookingLabels = {
   whoWith: string; once: string; regular: string; when: string; days: string; from: string; count: string;
-  preview: string; left: string; over: string; pickDay: string; duration: string; min: string;
+  preview: string; left: string; over: string; none: string; noRoom: string; pickDay: string; duration: string; min: string;
   whenIn: string; daysIn: string; tzNames: Record<string, string>;
 };
+// left: how many lessons can still be booked within her packages (null: not known)
 export type BookingWho = { id: string; name: string; level?: string | null; left?: number | null };
 // A group brings its own clock and, if it has a timetable, its usual days, time and lesson length.
 export type BookingGroup = { id: string; name: string; tz?: string | null; days?: number[] | null; time?: string | null; minutes?: number | null };
@@ -66,6 +67,7 @@ export default function BookingFields({ students, groups = [], preselect, labels
   const [count, setCount] = useState<number>(groupOf(preselect ?? '') ? 8 : left && left > 0 ? Math.max(1, Math.floor(left)) : 4);
   const [touched, setTouched] = useState(false);
   const [onceMin, setOnceMin] = useState<number>(groupOf(preselect ?? '') ? groupOf(preselect ?? '')?.minutes ?? 90 : 60);
+  const [kind, setKind] = useState(kinds?.options[0]?.value ?? 'individual');
   // which clock the times are on
   const tz = group?.tz && group.tz !== 'Europe/Kyiv' ? group.tz : null;
   const whenLabel = tz ? labels.whenIn.replace('{tz}', labels.tzNames[tz] ?? tz) : labels.when;
@@ -76,6 +78,10 @@ export default function BookingFields({ students, groups = [], preselect, labels
   const slots = useMemo(() => slotsFor(days, from, Math.min(MAX, Math.max(1, count || 1))), [days, from, count]);
   // a package counts hours: 90 minutes use 1.5
   const units = slots.reduce((n, s) => n + Number(s.split('|')[1] || 60) / 60, 0);
+  // lessons are planned only within a package (trials and diagnostics aside)
+  const need = mode === 'once' ? onceMin / 60 : units;
+  const pkgRule = left != null && !group && kind === 'individual';
+  const num = (n: number) => String(Math.round(n * 100) / 100).replace('.', locale === 'uk' ? ',' : '.');
   const fmt = (s: string) => {
     const [when, min] = s.split('|');
     const [d, time] = when.split('T');
@@ -112,7 +118,7 @@ export default function BookingFields({ students, groups = [], preselect, labels
         {labels.whoWith}
         <select name="who" required value={who} onChange={(e) => pick(e.target.value)}>
           <option value="" disabled>…</option>
-          {students.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}{s.level ? ` · ${s.level}` : ''}</option>)}
+          {students.map((s) => <option key={s.id} value={`s:${s.id}`}>{s.name}{s.level ? ` · ${s.level}` : ''}{s.left != null && s.left <= 0 ? ` · ${labels.noRoom}` : ''}</option>)}
           {groups.map((g) => <option key={g.id} value={`g:${g.id}`}>{g.name}</option>)}
         </select>
       </label>
@@ -120,7 +126,7 @@ export default function BookingFields({ students, groups = [], preselect, labels
       {kinds && !group && (
         <label>
           {kinds.label}
-          <select name="kind" defaultValue={kinds.options[0]?.value}>
+          <select name="kind" value={kind} onChange={(e) => setKind(e.target.value)}>
             {kinds.options.map((k) => <option key={k.value} value={k.value}>{k.label}</option>)}
           </select>
         </label>
@@ -172,11 +178,6 @@ export default function BookingFields({ students, groups = [], preselect, labels
                 onChange={(e) => { setTouched(true); setCount(Number(e.target.value)); }} />
             </label>
           </div>
-          {left != null && (
-            <small className={units > left ? 'book-warn' : 'muted'}>
-              {(units > left ? labels.over : labels.left).replace('{n}', String(left))}
-            </small>
-          )}
           {slots.length ? (
             <div className="book-preview">
               <span className="book-label">{labels.preview} ({slots.length})</span>
@@ -187,6 +188,11 @@ export default function BookingFields({ students, groups = [], preselect, labels
           )}
           {slots.map((s) => <input key={s} type="hidden" name="slot" value={s} />)}
         </>
+      )}
+      {pkgRule && (
+        <small className={left! <= 0 || need > left! + 1e-9 ? 'book-warn' : 'muted'}>
+          {(left! <= 0 ? labels.none : need > left! + 1e-9 ? labels.over : labels.left).replace('{n}', num(Math.max(0, left!)))}
+        </small>
       )}
     </>
   );

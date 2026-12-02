@@ -2,7 +2,7 @@ import Shell, { Flash } from '@/components/Shell';
 import LessonRow from '@/components/LessonRow';
 import { requireProfile, STAFF } from '@/lib/session';
 import { currentMonthStart, fmtMonth } from '@/lib/i18n';
-import { LESSON_SELECT, packagesByStudent, toView, type LessonDb } from '@/lib/lessons';
+import { LESSON_SELECT, bookingRooms, toView, type LessonDb } from '@/lib/lessons';
 import { addLesson } from '@/app/teacher/actions';
 import Submit from '@/components/Submit';
 import DiagnosticForm from '@/components/DiagnosticForm';
@@ -29,14 +29,13 @@ export default async function LessonsPage({
   let q = supabase.from('lessons').select(LESSON_SELECT).gte('starts_at', start).lt('starts_at', end)
     .order('starts_at', { ascending: false }).limit(300);
   if (sp.teacher) q = q.eq('teacher_id', sp.teacher);
-  const [lessons, teachers, students, groups, packages] = await Promise.all([
+  const [lessons, teachers, students, groups] = await Promise.all([
     q.returns<LessonDb[]>(),
     supabase.from('profiles').select('id, full_name').in('role', ['teacher', 'head_teacher', 'owner']).eq('active', true).order('full_name'),
     supabase.from('students').select('id, full_name, level').eq('status', 'active').order('full_name'),
     supabase.from('groups').select('id, name, tz, days, start_time').eq('active', true).order('name'),
-    supabase.from('package_usage').select('student_id, lessons_left, status').in('status', ['active', 'expired']),
   ]);
-  const leftOf = new Map([...packagesByStudent(packages.data as { student_id: string; status: string; lessons_left: number }[] | null)].map(([id, p]) => [id, p.lessons_left]));
+  const leftOf = await bookingRooms(supabase, (students.data ?? []).map((s) => s.id));
 
   const months: string[] = [];
   const now = new Date(currentMonthStart() + 'T00:00:00Z');

@@ -3,6 +3,7 @@ import { redirect } from 'next/navigation';
 import { revalidatePath } from 'next/cache';
 import { supabaseServer } from '@/lib/supabase/server';
 import { GROUP_TZS, localToIso, SCHOOL_TZ } from '@/lib/i18n';
+import { bookingRooms } from '@/lib/lessons';
 import { sendMessage } from '@/app/chat/actions';
 import { sendStudentInvite } from '@/lib/mail';
 
@@ -198,6 +199,17 @@ export async function addLesson(formData: FormData) {
     else { row.student_id = id; row.kind = kind || 'individual'; }
     return row;
   });
+  // lessons are planned only within a package: say how many still fit (the database checks it too)
+  if (type === 's' && (kind || 'individual') === 'individual') {
+    const free = (await bookingRooms(supabase, [id])).get(id);
+    const need = rows.reduce((n, r) => n + Number(r.duration_min) / 60, 0);
+    if (free != null && need > free + 1e-9) {
+      const n = String(Math.round(Math.max(0, free) * 100) / 100).replace('.', ',');
+      return back(returnTo, free <= 0
+        ? 'Без пакета заняття не плануються: у пакеті вже немає вільних занять (усі пройдені або заплановані). Спершу школа вносить новий пакет / Lessons are planned only within a package: none left to book'
+        : `Без пакета заняття не плануються: за пакетом можна запланувати ще ${n}. Решту заплануєш, коли школа внесе новий пакет / Only ${n} left to book in the package`);
+    }
+  }
   const { error } = await supabase.from('lessons').insert(rows);
   if (error) return back(returnTo, error.message);
 

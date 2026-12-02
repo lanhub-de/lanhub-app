@@ -1,6 +1,16 @@
 // Embeds name their foreign key: lesson_absences links lessons and students too,
 // so a bare students(...) from lessons is ambiguous for the API (HTTP 300).
+import type { SupabaseClient } from '@supabase/supabase-js';
 import type { LessonView } from '@/components/LessonRow';
+
+// How many lessons can still be booked for each student: lessons are planned
+// only within a package (the lessons left there minus the ones already booked;
+// the database enforces it). Students the caller does not work with are left out.
+export async function bookingRooms(supabase: SupabaseClient, ids: string[]) {
+  if (!ids.length) return new Map<string, number>();
+  const { data } = await supabase.rpc('booking_room', { p_students: ids });
+  return new Map(((data ?? []) as { student_id: string; room: number | string }[]).map((r) => [r.student_id, Number(r.room)]));
+}
 
 export const LESSON_SELECT =
   'id, starts_at, duration_min, status, kind, attendance, zoom_url, teacher_id, group_id, student_id, recording_url, homework_url, note, homework_text, students!lessons_student_id_fkey(full_name, level, zoom_url), groups!lessons_group_id_fkey(name, level, tz, zoom_url), profiles!lessons_teacher_id_fkey(full_name), pending_teacher, invites!lessons_pending_teacher_fkey(full_name), program_lessons(n, title, topic, homework_url, vocab_url, slides_url, teacher_note), lesson_pay!lesson_pay_lesson_id_fkey(amount), created_by, created_at, marked_at, lesson_moves(from_at, day_changed, late, moved_at, from_min, to_min)';

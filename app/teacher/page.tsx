@@ -9,7 +9,7 @@ import { requireProfile, TEACHING } from '@/lib/session';
 import { currentMonthStart, fmtDate, fmtDateTime, fmtMoney, fmtMonth, kyivLocalToIso, SCHOOL_TZ } from '@/lib/i18n';
 import { openChat } from '@/app/chat/actions';
 import { dismissNotice, setStudentLevel } from './actions';
-import { LESSON_SELECT as select, holdPlan, packagesByStudent, teacherPastRule, type LessonDb } from '@/lib/lessons';
+import { LESSON_SELECT as select, bookingRooms, holdPlan, packagesByStudent, teacherPastRule, type LessonDb } from '@/lib/lessons';
 import { asParam, CabinetSwitch, onlyTheirs, whoseCabinet } from '@/lib/cabinet';
 import Submit from '@/components/Submit';
 import DiagnosticForm from '@/components/DiagnosticForm';
@@ -121,6 +121,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
         school={isSchool} readOnly={readOnly} hold={hold.held.has(l.id)} />;
 
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
+  const roomOf = readOnly ? new Map<string, number>() : await bookingRooms(supabase, myStudents.map((s) => s.id));
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
   const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
   // school notices; one that points to a library folder waits until it has files. The owner or
@@ -196,7 +197,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                   students={(students.data ?? []).map((s) => ({ id: s.id, full_name: s.full_name, level: s.level }))} />
               )}
               {!readOnly && <ScheduleLesson t={t} locale={profile.locale} returnTo={here}
-                students={myStudents.map((s) => ({ id: s.id, name: s.full_name, level: s.level, left: pkgByStudent.get(s.id)?.lessons_left ?? null }))}
+                students={myStudents.map((s) => ({ id: s.id, name: s.full_name, level: s.level, left: roomOf.get(s.id) ?? null }))}
                 groups={(groups.data ?? []).map((g) => ({ id: g.id, name: g.name, tz: g.tz, days: g.days, time: g.start_time }))}
                 teacherId={who.viewing && !who.pending ? who.id : undefined}
                 pending={who.pending} pastRule={teacherPastRule(profile.role)}
