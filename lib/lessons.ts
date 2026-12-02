@@ -113,11 +113,14 @@ export const lessonUnits = (min: number | null | undefined) => Math.round(((min 
 // lessons with her for now. `onHold`: students in that state (only students
 // who have had a package; a brand-new student without one is left alone).
 // `held`: booked individual lessons that no longer fit in what is paid,
-// counted in order from the earliest.
+// counted in order from the earliest. `finishing`: students who are not
+// continuing: the school decided they take the rest of the package and nobody
+// waits on them, so they count from the whole package, not from what is paid.
 export type PkgLeft = { student_id: string; status: string; lessons_total: number; lessons_used: number | string; paid_lessons?: number | null };
 export function holdPlan(
   pkgs: PkgLeft[] | null | undefined,
   lessons: { id: string; student_id?: string | null; group_id?: string | null; status: string; starts_at: string; duration_min?: number | null; kind?: string }[] = [],
+  finishing: Set<string> = new Set(),
 ): { onHold: Set<string>; held: Set<string> } {
   const had = new Set<string>();
   const left = new Map<string, number>();
@@ -125,7 +128,7 @@ export function holdPlan(
     if (p.status === 'cancelled') continue;
     had.add(p.student_id);
     if (p.status === 'active' || p.status === 'expired') {
-      const cap = p.paid_lessons ?? p.lessons_total;
+      const cap = finishing.has(p.student_id) ? p.lessons_total : (p.paid_lessons ?? p.lessons_total);
       left.set(p.student_id, (left.get(p.student_id) ?? 0) + Math.max(0, cap - Number(p.lessons_used)));
     }
   }

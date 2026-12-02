@@ -114,7 +114,10 @@ export function buildTasks(d: ManagerData, now = new Date()) {
   const events: CalEvent[] = [];
 
   for (const s of d.students) {
-    if (s.status !== 'active') continue;
+    // not continuing: she takes the rest of her package, nobody writes to her
+    // any more (no payment, last-lesson or feedback asks); she moves to "left"
+    // by herself when the package is used up
+    if (s.status !== 'active' || s.leaves_after_package) continue;
     const list = pk.get(s.id) ?? [];
     const open = list.filter((p) => (p.status === 'active' || p.status === 'expired') && num(p.lessons_left) > 0);
     const cur = open.find((p) => p.status === 'active') ?? open[0] ?? null;
@@ -140,8 +143,7 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       const lastSize = Math.max(1, planned.filter((l) => kyivDay(l.starts_at) === firstDay).reduce((sum, l) => sum + units(l.duration_min), 0));
       // asked after the second-to-last lesson, also when the package month is already over: a month
       // that ran out with lessons left is not a reason to ask about renewing (the lessons still count)
-      // (not when she already said she is not continuing: nothing left to ask)
-      if (!hasNext && left <= lastSize && !s.leaves_after_package) push({ kind: 'last', ref: cur.package_id, ...info });
+      if (!hasNext && left <= lastSize) push({ kind: 'last', ref: cur.package_id, ...info });
       if (total >= 4 && used >= total / 2 && used < total / 2 + 2 && left > 1) push({ kind: 'feedback', ref: cur.package_id, ...info });
       if (cur.paid_lessons != null && cur.paid_lessons < total && used >= cur.paid_lessons - 1) push({ kind: 'payment', ref: cur.package_id, ...info });
       // the calendar: which planned lesson is the half, the last paid one, the last one

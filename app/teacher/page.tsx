@@ -142,7 +142,8 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
   }
   const pkgByStudent = packagesByStudent((packages.data ?? []).filter((p) => p.status === 'active' || p.status === 'expired'));
   // package used up and no new one yet: the managers wait for a decision, no lessons for now
-  const hold = holdPlan(packages.data, [...(unmarked.data ?? []), ...(ahead.data ?? [])]);
+  const finishing = new Set((students.data ?? []).filter((s) => s.leaves_after_package).map((s) => s.id));
+  const hold = holdPlan(packages.data, [...(unmarked.data ?? []), ...(ahead.data ?? [])], finishing);
   // students with lessons left but nothing in the last or next two weeks: the
   // teacher writes to them and offers to finish the package
   const ago14 = new Date(now.getTime() - 14 * 864e5).toISOString();

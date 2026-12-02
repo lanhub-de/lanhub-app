@@ -34,7 +34,7 @@ export default async function StudentFolder({
   const q = asParam(who);
 
   const { data: s } = await supabase.from('students')
-    .select('id, full_name, level, market, zoom_url, goodnotes_url, quizlet_url, schedule_note, email, locale, invited_at, profile_id, contact').eq('id', id).maybeSingle();
+    .select('id, full_name, level, market, zoom_url, goodnotes_url, quizlet_url, schedule_note, email, locale, invited_at, profile_id, contact, leaves_after_package').eq('id', id).maybeSingle();
   if (!s) notFound();
   const here = `/teacher/students/${id}${q ? `?${q}` : ''}`;
   const from = new Date(Date.now() - 120 * 864e5).toISOString();
@@ -68,7 +68,7 @@ export default async function StudentFolder({
   type Pkg = { student_id: string; lessons_total: number; lessons_used: number; lessons_left: number; valid_until: string | null; status: string; paid_lessons: number | null };
   const pkgs = (pkg.data ?? []) as Pkg[];
   const p = packageNow(pkgs.filter((x) => x.status === 'active' || x.status === 'expired'));
-  const onHold = holdPlan(pkgs).onHold.has(id);
+  const onHold = holdPlan(pkgs, [], new Set(s.leaves_after_package ? [id] : [])).onHold.has(id);
 
   return (
     <Shell profile={profile} t={t} active="/teacher">

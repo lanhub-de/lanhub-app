@@ -118,15 +118,15 @@ export async function setStudentStatus(f: FormData) {
   const reason = str(f, 'left_reason');
   if (status === 'left' && f.has('left_reason') && !reason) go(returnTo, 'WHY_NEEDED');
   const supabase = await supabaseServer();
-  // "not continuing" while paid lessons are still left: she keeps them. The
-  // decision is recorded, she stays with her teacher, and when the package is
-  // used up she moves to "left" by herself (the database does it).
+  // "not continuing" while lessons are still left in her package: she takes
+  // them (also when the second part was never paid). The decision is recorded,
+  // she stays with her teacher, nobody writes to her any more, and when the
+  // package is used up she moves to "left" by herself (the database does it).
   if (status === 'left') {
-    const { data: open } = await supabase.from('package_usage').select('lessons_left, lessons_used, paid_lessons')
+    const { data: open } = await supabase.from('package_usage').select('lessons_left')
       .eq('student_id', id).in('status', ['active', 'expired']);
-    const paidLeft = (open ?? []).reduce((sum, p) => sum + Math.max(0, Math.min(Number(p.lessons_left),
-      (p.paid_lessons ?? Number.POSITIVE_INFINITY) - Number(p.lessons_used))), 0);
-    if (paidLeft > 0) {
+    const left = (open ?? []).reduce((sum, p) => sum + Math.max(0, Number(p.lessons_left)), 0);
+    if (left > 0) {
       const { data, error } = await supabase.from('students')
         .update({ left_reason: reason || null, left_note: optional(f, 'left_note'), leaves_after_package: true })
         .eq('id', id).select('id');
