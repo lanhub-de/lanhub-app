@@ -1655,3 +1655,15 @@ test('"not continuing" with lessons left: she stays until the package is used up
   await rows(ids.nadiia, `update public.lessons set status = 'scheduled' where id = $1`, [last.id]);
   assert.equal((await rows(ids.manager, 'select status from public.students where id = $1', [st.id]))[0].status, 'active');
 });
+
+test('a school notice reaches the teachers, each can hide it for herself, only the owner writes it', async () => {
+  const [n] = await rows(ids.owner,
+    `insert into public.staff_notices (title, body) values ('Новий рік', 'Додай святкову обкладинку') returning id`);
+  assert.equal((await rows(ids.nadiia, 'select title from public.staff_notices where id = $1', [n.id])).length, 1);
+  assert.equal((await rows(ids.agata, 'select title from public.staff_notices where id = $1', [n.id])).length, 1);
+  assert.equal((await rows(ids.manager, 'select title from public.staff_notices where id = $1', [n.id])).length, 0);
+  assert.ok(await fails(ids.nadiia, `insert into public.staff_notices (title, body) values ('x', 'y')`));
+  await rows(ids.nadiia, 'insert into public.staff_notice_reads (notice_id) values ($1)', [n.id]);
+  assert.equal((await rows(ids.toma, 'select * from public.staff_notice_reads')).length, 0);
+  assert.equal((await rows(ids.owner, 'select * from public.staff_notice_reads where notice_id = $1', [n.id])).length, 1);
+});

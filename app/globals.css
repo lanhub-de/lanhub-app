@@ -755,3 +755,6 @@ details.waiting[open] > summary::after { transform: rotate(180deg); }
 
 /* teacher's side list: the student said she is not continuing after this package */
 .ms-leaving { color: var(--red); }
+
+/* a notice from the school in the teacher's cabinet */
+.staff-notice { border-left: 3px solid var(--red); }

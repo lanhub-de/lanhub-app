@@ -8,7 +8,7 @@ import ScheduleLesson from '@/components/ScheduleLesson';
 import { requireProfile, TEACHING } from '@/lib/session';
 import { currentMonthStart, fmtDate, fmtDateTime, fmtMoney, fmtMonth, kyivLocalToIso, SCHOOL_TZ } from '@/lib/i18n';
 import { openChat } from '@/app/chat/actions';
-import { setStudentLevel } from './actions';
+import { dismissNotice, setStudentLevel } from './actions';
 import { LESSON_SELECT as select, holdPlan, packagesByStudent, teacherPastRule, type LessonDb } from '@/lib/lessons';
 import { asParam, CabinetSwitch, onlyTheirs, whoseCabinet } from '@/lib/cabinet';
 import Submit from '@/components/Submit';
@@ -123,6 +123,23 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
   const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
+  // school notices for her own cabinet; one that points to a library folder waits until it has files
+  type Notice = { id: string; title: string; body: string; folder_id: string | null };
+  let notices: Notice[] = [];
+  if (!who.viewing) {
+    const today = new Date().toISOString().slice(0, 10);
+    const [{ data: ns }, { data: reads }] = await Promise.all([
+      supabase.from('staff_notices').select('id, title, body, folder_id').or(`ends_on.is.null,ends_on.gte.${today}`).order('created_at', { ascending: false }).returns<Notice[]>(),
+      supabase.from('staff_notice_reads').select('notice_id').eq('profile_id', profile.id),
+    ]);
+    const read = new Set((reads ?? []).map((r) => r.notice_id));
+    const open = (ns ?? []).filter((n) => !read.has(n.id));
+    const folderIds = [...new Set(open.map((n) => n.folder_id).filter((x): x is string => !!x))];
+    const filled = new Set(folderIds.length
+      ? ((await supabase.from('files').select('folder_id').in('folder_id', folderIds)).data ?? []).map((f) => f.folder_id)
+      : []);
+    notices = open.filter((n) => !n.folder_id || filled.has(n.folder_id));
+  }
   const pkgByStudent = packagesByStudent((packages.data ?? []).filter((p) => p.status === 'active' || p.status === 'expired'));
   // package used up and no new one yet: the managers wait for a decision, no lessons for now
   const hold = holdPlan(packages.data, [...(unmarked.data ?? []), ...(ahead.data ?? [])]);
@@ -279,6 +296,19 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
           <div className="card">
             <h2 style={{ marginTop: 0 }}>{t('notifications')}</h2>
             <div className="stack" style={{ gap: 8 }}>
+              {notices.map((n) => (
+                <div key={n.id} className="notice staff-notice">
+                  <strong>{n.title}</strong>
+                  <span>{n.body}</span>
+                  <span className="row" style={{ gap: 8, marginTop: 6 }}>
+                    {n.folder_id && <Link href={`/library?f=${n.folder_id}`} className="btn small primary">{t('noticeOpenFolder')}</Link>}
+                    <form action={dismissNotice}>
+                      <input type="hidden" name="id" value={n.id} />
+                      <Submit className="small">{t('noticeGotIt')}</Submit>
+                    </form>
+                  </span>
+                </div>
+              ))}
               {chats.slice(0, 3).map((c) => (
                 <Link key={c.id} href={`/chat?c=${c.id}`} className="notice">
                   <strong>{t('wroteYou', { name: c.title })}</strong>

@@ -370,3 +370,10 @@ export async function setStudentLevel(formData: FormData) {
     : await supabase.rpc('teacher_set_level', { sid, lvl: level });
   back(returnTo, error?.message);
 }
+
+// A teacher hides a school notice for herself ("got it").
+export async function dismissNotice(formData: FormData) {
+  const supabase = await supabaseServer();
+  await supabase.from('staff_notice_reads').upsert({ notice_id: String(formData.get('id') ?? '') }, { onConflict: 'notice_id,profile_id', ignoreDuplicates: true });
+  revalidatePath('/teacher');
+}
