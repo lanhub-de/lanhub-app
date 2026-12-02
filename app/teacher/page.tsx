@@ -45,7 +45,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
     theirs(supabase.from('lessons').select(select)).neq('status', 'scheduled')
       .gte('starts_at', ago30).lt('starts_at', startToday.toISOString()).order('starts_at', { ascending: false })
       .limit(8).returns<LessonDb[]>(),
-    supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, schedule_note').eq('status', 'active').order('full_name'),
+    supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, schedule_note, leaves_after_package').eq('status', 'active').order('full_name'),
     theirs(supabase.from('group_overview').select('id, name, kind, members, lessons_total, lessons_done, tz, days, start_time')).eq('active', true).order('name'),
     supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons').neq('status', 'cancelled'),
     supabase.from('monthly_payouts').select('total, lessons_count, currency').eq('teacher_id', who.id).eq('month', month),
@@ -319,6 +319,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                       <div className="ms-who">
                         <Link href={`/teacher/students/${s.id}${q ? `?${q}` : ''}`} className="ms-name">{s.full_name}</Link>
                         {sub && <span className="ms-sub" title={sub}>{sub}</span>}
+                        {s.leaves_after_package && <span className="ms-sub ms-leaving">{t('msLeaving')}</span>}
                       </div>
                       {who.pending ? (
                         <span className="ms-chat off" title={t('chatAfterSignIn', { name: who.name })}><IconChat size={16} /></span>

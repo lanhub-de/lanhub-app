@@ -1636,3 +1636,22 @@ test('a pair shares one package: its held lessons count from it and the pay stay
   const [u2] = await rows(ids.manager, 'select lessons_used from public.package_usage where package_id = $1', [pkg.id]);
   assert.equal(Number(u2.lessons_used), 0);
 });
+
+test('"not continuing" with lessons left: she stays until the package is used up, then leaves by herself', async () => {
+  const [st] = await rows(ids.manager,
+    `insert into public.students (full_name, level, teacher_id) values ('Доркас', 'B1', $1) returning id`, [ids.nadiia]);
+  const [pkg] = await rows(ids.manager,
+    `insert into public.packages (student_id, lessons_total) values ($1, 2) returning id`, [st.id]);
+  // the decision is recorded while one lesson is still ahead
+  await rows(ids.manager, `update public.students set leaves_after_package = true, left_reason = 'other' where id = $1`, [st.id]);
+  await rows(ids.nadiia, `insert into public.lessons (teacher_id, student_id, starts_at, status)
+    values ($1, $2, now() - interval '3 days', 'done')`, [ids.nadiia, st.id]);
+  assert.equal((await rows(ids.manager, 'select status from public.students where id = $1', [st.id]))[0].status, 'active');
+  const [last] = await rows(ids.nadiia, `insert into public.lessons (teacher_id, student_id, starts_at, status)
+    values ($1, $2, now() - interval '2 hours', 'done') returning id`, [ids.nadiia, st.id]);
+  assert.equal((await rows(ids.manager, 'select status from public.packages where id = $1', [pkg.id]))[0].status, 'finished');
+  assert.equal((await rows(ids.manager, 'select status from public.students where id = $1', [st.id]))[0].status, 'left');
+  // the last mark undone: the package opens again and she is back
+  await rows(ids.nadiia, `update public.lessons set status = 'scheduled' where id = $1`, [last.id]);
+  assert.equal((await rows(ids.manager, 'select status from public.students where id = $1', [st.id]))[0].status, 'active');
+});

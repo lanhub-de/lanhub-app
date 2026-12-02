@@ -106,6 +106,22 @@ export default async function StudentPage({
               </span>
             </div>
           )}
+          {/* said she is not continuing while lessons are left: she keeps them, then leaves by herself */}
+          {s.status === 'active' && s.leaves_after_package && (
+            <div className="attention">
+              <strong>{t('leavingTitle')}</strong>
+              <span>{t('leavingHint')}</span>
+              {s.left_reason && <span>{t('whyShown', { why: t(`why_${s.left_reason}` as never) })}{s.left_note ? ` · ${s.left_note}` : ''}</span>}
+              <form action={setStudentStatus} style={{ marginTop: 6 }}>
+                <input type="hidden" name="id" value={id} />
+                <input type="hidden" name="status" value="active" />
+                <Submit className="small">{t('leavingUndo')}</Submit>
+              </form>
+            </div>
+          )}
+          {s.status === 'active' && !s.leaves_after_package && pkgs.some((p) => p.status === 'active' || p.status === 'expired') && (
+            <WhyForm t={t} studentId={id} returnTo={`/school/students/${id}`} />
+          )}
           {pkgs.map((p) => (
             <div key={p.package_id} className="card stack">
               <div className="spread">

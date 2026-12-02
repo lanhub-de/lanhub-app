@@ -25,6 +25,8 @@ export type Pkg = {
 export type Stu = {
   id: string; full_name: string; level: string | null; teacher_id: string | null; pending_teacher: string | null;
   status: string; left_reason: string | null; created_at: string;
+  // said she is not continuing; stays until her paid lessons are used up
+  leaves_after_package?: boolean;
 };
 export type Les = {
   id: string; student_id: string | null; teacher_id: string; kind: string; status: string; starts_at: string; duration_min: number;
@@ -49,7 +51,7 @@ export async function loadManagerData(supabase: SupabaseClient) {
   const since = new Date(Date.now() - 60 * 864e5).toISOString();
   const until = new Date(Date.now() + 45 * 864e5).toISOString();
   const [students, packages, upcoming, uncovered, diagnostics, marks, people, groups, members, insta] = await Promise.all([
-    supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, status, left_reason, created_at').order('full_name').returns<Stu[]>(),
+    supabase.from('students').select('id, full_name, level, teacher_id, pending_teacher, status, left_reason, created_at, leaves_after_package').order('full_name').returns<Stu[]>(),
     supabase.from('package_usage').select('package_id, student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons, created_at, group_id')
       .order('created_at').returns<Pkg[]>(),
     supabase.from('lessons').select('id, student_id, teacher_id, kind, status, starts_at, duration_min, package_id, group_id')
@@ -138,7 +140,8 @@ export function buildTasks(d: ManagerData, now = new Date()) {
       const lastSize = Math.max(1, planned.filter((l) => kyivDay(l.starts_at) === firstDay).reduce((sum, l) => sum + units(l.duration_min), 0));
       // asked after the second-to-last lesson, also when the package month is already over: a month
       // that ran out with lessons left is not a reason to ask about renewing (the lessons still count)
-      if (!hasNext && left <= lastSize) push({ kind: 'last', ref: cur.package_id, ...info });
+      // (not when she already said she is not continuing: nothing left to ask)
+      if (!hasNext && left <= lastSize && !s.leaves_after_package) push({ kind: 'last', ref: cur.package_id, ...info });
       if (total >= 4 && used >= total / 2 && used < total / 2 + 2 && left > 1) push({ kind: 'feedback', ref: cur.package_id, ...info });
       if (cur.paid_lessons != null && cur.paid_lessons < total && used >= cur.paid_lessons - 1) push({ kind: 'payment', ref: cur.package_id, ...info });
       // the calendar: which planned lesson is the half, the last paid one, the last one
