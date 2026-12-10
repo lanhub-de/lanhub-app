@@ -76,6 +76,7 @@ export function teacherPastRule(role: string, now = new Date()): 'on' | 'soon' |
 export function toView(l: LessonDb, withTeacher = false, pendingLabel = ''): LessonView {
   return {
     id: l.id, starts_at: l.starts_at, duration_min: l.duration_min, status: l.status, kind: l.kind, zoom_url: l.zoom_url,
+    teacher_id: l.pending_teacher ? null : l.teacher_id,
     who: l.students?.full_name ?? l.groups?.name ?? '',
     level: l.students?.level ?? l.groups?.level ?? null,
     teacher_name: !withTeacher ? undefined

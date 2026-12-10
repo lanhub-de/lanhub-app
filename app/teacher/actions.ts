@@ -43,9 +43,9 @@ export async function moveLesson(formData: FormData) {
   if (!local) return back(returnTo, 'Choose the new time');
   const supabase = await supabaseServer();
   const { data: before } = await supabase.from('lessons')
-    .select('starts_at, duration_min, status, student_id, group_id, teacher_id, pending_teacher, groups!lessons_group_id_fkey(tz)')
+    .select('starts_at, duration_min, status, kind, student_id, group_id, teacher_id, pending_teacher, groups!lessons_group_id_fkey(tz)')
     .eq('id', id).maybeSingle<{
-      starts_at: string; duration_min: number; status: string; student_id: string | null; group_id: string | null;
+      starts_at: string; duration_min: number; status: string; kind: string; student_id: string | null; group_id: string | null;
       teacher_id: string; pending_teacher: string | null; groups: { tz: string } | null;
     }>();
   if (!before) return back(returnTo, 'Lesson not found');
@@ -57,9 +57,15 @@ export async function moveLesson(formData: FormData) {
   const length = [30, 45, 60, 75, 90, 105, 120, 150, 180].includes(minutes) ? minutes : before.duration_min;
   const moved = new Date(before.starts_at).getTime() !== new Date(to).getTime();
   const revive = before.status === 'rescheduled';
-  if (!moved && length === before.duration_min && !revive) return back(returnTo);
+  // a diagnostic or trial not held yet can go to another teacher (the school
+  // only: a teacher cannot hand her lesson on, the database keeps it hers)
+  const newTeacher = String(formData.get('teacher_id') || '');
+  const reassign = !!newTeacher && newTeacher !== before.teacher_id && ['diagnostic', 'trial'].includes(before.kind)
+    && ['scheduled', 'rescheduled'].includes(before.status);
+  if (!moved && length === before.duration_min && !revive && !reassign) return back(returnTo);
   const patch: Record<string, unknown> = { starts_at: to, duration_min: length };
   if (revive) patch.status = 'scheduled';
+  if (reassign) { patch.teacher_id = newTeacher; patch.pending_teacher = null; }
   const { error } = await supabase.from('lessons').update(patch).eq('id', id);
   if (error) return back(returnTo, error.message);
   // a note only about lessons still ahead (fixing the journal afterwards is quiet)
@@ -71,7 +77,7 @@ export async function moveLesson(formData: FormData) {
         ? `🔁 Заняття перенесено / Lesson moved: ${f(before.starts_at)} → ${f(to)} (${length} хв / min · ${tzNote(groupTz)})`
         : `⏱ Заняття ${f(to)} триватиме ${length} хв / The lesson will take ${length} min`);
     } else if (before.student_id) {
-      await tellStudent(supabase, before.student_id, before.teacher_id, moved
+      await tellStudent(supabase, before.student_id, reassign ? newTeacher : before.teacher_id, moved
         ? `🔁 Заняття перенесено / Lesson moved: ${fmtKyiv(before.starts_at)} → ${fmtKyiv(to)} (${length} хв / min)`
         : `⏱ Заняття ${fmtKyiv(to)} триватиме ${length} хв / The lesson will take ${length} min`);
     }

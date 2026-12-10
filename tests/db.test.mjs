@@ -783,7 +783,7 @@ test('the school hands a group from an invite to a teacher and back', async () =
   await rows(ids.owner,
     `insert into public.invites (email, full_name, role) values ('daryna@lanhub.test', 'Дарина', 'teacher')`);
   const [{ create_group: gid }] = await rows(ids.manager,
-    `select public.create_group($1, $2, array[1, 3], '17:00', '2026-12-07')`, [ids.flow3, ids.toma]);
+    `select public.create_group($1, $2, array[1, 3], '17:00', current_date + 14)`, [ids.flow3, ids.toma]);
   await rows(ids.manager, `select public.set_group_teacher($1, null, 'daryna@lanhub.test')`, [gid]);
   const [{ c }] = await rows(ids.manager,
     `select count(*)::int as c from public.lessons where group_id = $1 and pending_teacher = 'daryna@lanhub.test'`, [gid]);
@@ -1713,4 +1713,17 @@ test('lessons are planned only within a package: no package, no booking', async 
   assert.equal((await rows(ids.nadiia, 'select * from public.booking_room($1)', [[sid]])).length, 0);
   // a lesson entered afterwards, already held, is not a booking
   await rows(ids.manager, `insert into public.lessons (teacher_id, student_id, starts_at, status) values ($1, $2, now() - interval '1 day', 'done')`, [ids.toma, none.id]);
+});
+
+test('the school hands a diagnostic to another teacher; a teacher cannot hand her lesson on', async () => {
+  const [st] = await rows(ids.manager, `insert into public.students (full_name, level) values ('Діагностика', 'A2') returning id`);
+  const [d] = await rows(ids.manager, `insert into public.lessons (teacher_id, student_id, starts_at, kind) values ($1, $2, now() + interval '1 day', 'diagnostic') returning id`, [ids.nadiia, st.id]);
+  // the teacher cannot pass it to a colleague
+  assert.equal((await rows(ids.nadiia, 'update public.lessons set teacher_id = $1 where id = $2 returning id', [ids.toma, d.id]).catch(() => [])).length, 0);
+  // the school can, also after it was marked "rescheduled"
+  await rows(ids.manager, `update public.lessons set status = 'rescheduled' where id = $1`, [d.id]);
+  await rows(ids.manager, `update public.lessons set teacher_id = $1, status = 'scheduled' where id = $2`, [ids.toma, d.id]);
+  const [now] = await rows(ids.owner, 'select teacher_id, status from public.lessons where id = $1', [d.id]);
+  assert.deepEqual([now.teacher_id, now.status], [ids.toma, 'scheduled']);
+  assert.equal((await rows(ids.toma, 'select 1 from public.lessons where id = $1', [d.id])).length, 1);
 });

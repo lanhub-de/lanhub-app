@@ -6,6 +6,7 @@ import { buildTasks, loadManagerData } from '@/lib/manager';
 import ManagerTasks from '@/components/ManagerTasks';
 import DiagnosticForm from '@/components/DiagnosticForm';
 import Insta from '@/components/Insta';
+import LessonMoveForm from '@/components/LessonMoveForm';
 
 // Diagnostics: book one for a teacher, see what is coming, and after it is
 // held offer a package (or note why she did not buy).
@@ -23,6 +24,7 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
   const bought = (sid: string | null, at: string) => !!sid && data.packages.some((p) => p.student_id === sid && p.status !== 'cancelled'
     && new Date(p.created_at).getTime() > new Date(at).getTime() - 864e5);
   const teachers = data.people.filter((p) => p.active && ['teacher', 'head_teacher', 'owner'].includes(p.role));
+  const canFix = profile.role === 'owner' || profile.role === 'manager';
 
   const row = (l: (typeof data.diagnostics)[number], label?: React.ReactNode) => {
     const s = l.student_id ? stuById.get(l.student_id) : undefined;
@@ -35,6 +37,9 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
           {s && data.insta.get(s.id) && <> · <Insta handle={data.insta.get(s.id)} /></>}
         </span>
         {label}
+        {canFix && ['scheduled', 'rescheduled'].includes(l.status) && (
+          <LessonMoveForm lesson={l} t={t} returnTo="/school/diagnostics" teachers={teachers} />
+        )}
       </div>
     );
   };

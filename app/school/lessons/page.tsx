@@ -87,7 +87,7 @@ export default async function LessonsPage({
       <div className="stack">
         {(lessons.data ?? []).length === 0 && <p className="muted">{t('nothingHere')}</p>}
         {(lessons.data ?? []).map((l) => (
-          <LessonRow key={l.id} lesson={toView(l, true, t('pending'))} t={t} locale={profile.locale} returnTo={returnTo} canMark={canFix} canEdit={canFix} />
+          <LessonRow key={l.id} lesson={toView(l, true, t('pending'))} t={t} locale={profile.locale} returnTo={returnTo} canMark={canFix} canEdit={canFix} teachers={teachers.data ?? []} />
         ))}
       </div>
     </Shell>
