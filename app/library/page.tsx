@@ -5,7 +5,7 @@ import FolderUpload from '@/components/FolderUpload';
 import Submit from '@/components/Submit';
 import { requireProfile, TEACHING } from '@/lib/session';
 import { folderPath, pathLabel, fmtSize, isAudio, type Folder, type LibFile } from '@/lib/library';
-import { addLink, createFolder, deleteFile, deleteFolder, deleteLink, renameFolder, updateFile, updateLink } from './actions';
+import { addLink, createFolder, deleteFile, deleteFolder, deleteLink, renameFolder, setFolderDownloadable, updateFile, updateLink } from './actions';
 
 type LibLink = { id: string; title: string; url: string; folder_id: string | null; level: string | null; staff_only: boolean };
 
@@ -16,7 +16,7 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
   const sp = await searchParams;
   const canEdit = profile.role === 'owner' || profile.role === 'head_teacher';
   const [{ data: folderRows }, { data: fileRows }, { data: linkRows }] = await Promise.all([
-    supabase.from('library_folders').select('id, name, parent_id').order('created_at').returns<Folder[]>(),
+    supabase.from('library_folders').select('id, name, parent_id, downloadable').order('created_at').returns<(Folder & { downloadable: boolean })[]>(),
     supabase.from('files').select('id, title, folder_id, level, staff_only, size_bytes, mime, visibility, uploaded_by')
       .order('title').returns<LibFile[]>(),
     supabase.from('library_links').select('id, title, url, folder_id, level, staff_only').order('title').returns<LibLink[]>(),
@@ -250,6 +250,18 @@ export default async function LibraryPage({ searchParams }: { searchParams: Prom
                       <input name="name" required defaultValue={crumbs.at(-1)?.name} aria-label={t('libFolderName')} style={{ flex: 1, minWidth: 0 }} />
                       <Submit className="small">{t('libRename')}</Submit>
                     </form>
+                    {profile.role === 'owner' && (() => {
+                      const on = !!folders.find((x) => x.id === current)?.downloadable;
+                      return (
+                        <form action={setFolderDownloadable} className="row" style={{ marginTop: 8 }}>
+                          <input type="hidden" name="id" value={current} />
+                          <input type="hidden" name="return_to" value={here} />
+                          <input type="hidden" name="on" value={on ? '' : '1'} />
+                          <span className="muted" style={{ fontSize: 13 }}>{on ? t('libDownloadableOn') : t('libDownloadableOff')}</span>
+                          <Submit className="small">{on ? t('libDownloadableStop') : t('libDownloadableAllow')}</Submit>
+                        </form>
+                      );
+                    })()}
                     <form action={deleteFolder} style={{ marginTop: 8 }}>
                       <input type="hidden" name="id" value={current} />
                       <input type="hidden" name="return_to" value={here} />

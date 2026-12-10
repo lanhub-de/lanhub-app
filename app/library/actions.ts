@@ -27,6 +27,15 @@ export async function renameFolder(formData: FormData) {
   back(here(formData), error ? (error.code === '23505' ? 'A folder with this name is already here' : error.message) : null);
 }
 
+// The owner lets teachers save the PDFs of one folder as files (the database
+// refuses anyone else).
+export async function setFolderDownloadable(formData: FormData) {
+  const supabase = await supabaseServer();
+  const { error } = await supabase.from('library_folders')
+    .update({ downloadable: str(formData, 'on') === '1' }).eq('id', str(formData, 'id'));
+  back(here(formData), error?.message ?? null);
+}
+
 // Only an empty folder goes, so nothing is lost by a slip.
 export async function deleteFolder(formData: FormData) {
   const id = str(formData, 'id');

@@ -1727,3 +1727,12 @@ test('the school hands a diagnostic to another teacher; a teacher cannot hand he
   assert.deepEqual([now.teacher_id, now.status], [ids.toma, 'scheduled']);
   assert.equal((await rows(ids.toma, 'select 1 from public.lessons where id = $1', [d.id])).length, 1);
 });
+
+test('only the owner marks a library folder downloadable', async () => {
+  const [f] = await rows(ids.owner, `insert into public.library_folders (name) values ('Новий рік') returning id`);
+  assert.ok(await fails(ids.agata, 'update public.library_folders set downloadable = true where id = $1', [f.id]));
+  await rows(ids.agata, `update public.library_folders set name = 'Новий рік 2027' where id = $1`, [f.id]);
+  await rows(ids.owner, 'update public.library_folders set downloadable = true where id = $1', [f.id]);
+  const [row] = await rows(ids.nadiia, 'select name, downloadable from public.library_folders where id = $1', [f.id]);
+  assert.deepEqual([row.name, row.downloadable], ['Новий рік 2027', true]);
+});

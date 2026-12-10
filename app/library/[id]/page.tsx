@@ -21,7 +21,11 @@ export default async function ViewFile({ params, searchParams }: { params: Promi
   if (!signed?.signedUrl) notFound();
   await supabase.from('file_access_log').insert({ file_id: file.id, profile_id: profile.id });
   const { data: folder } = file.folder_id
-    ? await supabase.from('library_folders').select('id, name').eq('id', file.folder_id).maybeSingle()
+    ? await supabase.from('library_folders').select('id, name, downloadable').eq('id', file.folder_id).maybeSingle()
+    : { data: null };
+  // a folder the school marked downloadable (e.g. covers for notes): the PDF can be saved as a file
+  const { data: dl } = folder?.downloadable && !isAudio(file.mime)
+    ? await supabase.storage.from('files').createSignedUrl(file.storage_path, LINK_SECONDS, { download: `${file.title}.pdf` })
     : { data: null };
 
   // Audio by page for a textbook: the tracks with short-lived links; the
@@ -56,6 +60,7 @@ export default async function ViewFile({ params, searchParams }: { params: Promi
       <p><Link href={folder ? `/library?f=${folder.id}` : '/library'}>← {folder?.name ?? t('library')}</Link></p>
       <h1>{file.title}{file.staff_only ? <span className="pill" style={{ marginLeft: 10, verticalAlign: 'middle' }}>🔒 {t('libTeamOnly')}</span> : null}</h1>
       <Flash error={e} />
+      {dl?.signedUrl && <p style={{ marginTop: 0 }}><a className="btn small" href={dl.signedUrl}>⬇ {t('libDownloadPdf')}</a></p>}
       {isAudio(file.mime) ? (
         <div className="stack">
           <audio className="audio-file" controls preload="metadata" src={signed.signedUrl} />
