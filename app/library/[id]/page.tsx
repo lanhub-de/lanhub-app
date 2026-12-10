@@ -66,7 +66,7 @@ export default async function ViewFile({ params, searchParams }: { params: Promi
           url={signed.signedUrl}
           footer={`LanHub${file.level ? ` · ${file.level}` : ''} · ${profile.viewer_code}`}
           labels={{ show: t('showMode'), exit: t('exitShow'), prev: t('pdfPrev'), next: t('pdfNext'), page: t('page'),
-            fitPage: t('pdfFitPage'), fitWidth: t('pdfFitWidth'), zoomIn: t('pdfZoomIn'), zoomOut: t('pdfZoomOut'), goTo: t('pdfGoTo') }}
+            fitPage: t('pdfFitPage'), fitWidth: t('pdfFitWidth'), zoomIn: t('pdfZoomIn'), zoomOut: t('pdfZoomOut'), goTo: t('pdfGoTo'), failed: t('pdfFailed') }}
           audio={audio ? {
             ...audio,
             labels: {

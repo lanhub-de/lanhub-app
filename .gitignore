@@ -3,6 +3,7 @@ node_modules/
 !.env.example
 .next/
 public/pdf.worker.min.mjs
+public/pdf.worker.legacy.min.mjs
 supabase/seed/
 *.tsbuildinfo
 supabase/.temp/

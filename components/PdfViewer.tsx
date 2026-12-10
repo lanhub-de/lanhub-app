@@ -4,7 +4,7 @@ import AudioPanel, { type AudioLabels, type AudioOption, type Track } from '@/co
 
 type Labels = {
   show: string; exit: string; prev: string; next: string; page: string;
-  fitPage?: string; fitWidth?: string; zoomIn?: string; zoomOut?: string; goTo?: string;
+  fitPage?: string; fitWidth?: string; zoomIn?: string; zoomOut?: string; goTo?: string; failed?: string;
 };
 
 // Renders a PDF page by page onto a canvas: no download button, no browser
@@ -32,8 +32,10 @@ export default function PdfViewer({ url, footer, labels, audio }: {
     let cancelled = false;
     (async () => {
       try {
-        const pdfjs = await import('pdfjs-dist');
-        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
+        // the legacy build: with polyfills it also runs in Safari 18 and older
+        // browsers, where the modern build fails and the page stays blank
+        const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs');
+        pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.legacy.min.mjs';
         // Only the pages turned to are fetched (range requests), not the whole
         // book: big textbooks open fast and use little traffic.
         const loaded = await pdfjs.getDocument({ url, disableAutoFetch: true, disableStream: true, rangeChunkSize: 256 * 1024 }).promise;
@@ -66,7 +68,9 @@ export default function PdfViewer({ url, footer, labels, audio }: {
       c.style.height = `${Math.round(base.height * css)}px`;
       const render = p.render({ canvas: c, canvasContext: c.getContext('2d')!, viewport });
       task = render;
-      await render.promise.catch(() => {});
+      await render.promise.catch((e: { name?: string }) => {
+        if (e?.name !== 'RenderingCancelledException') setError(String(e));
+      });
       // the first time, bring the toolbar to the top so the whole page is on screen
       if (!scrolled.current && !full && fit === 'page' && bar.current) {
         scrolled.current = true;
@@ -101,7 +105,12 @@ export default function PdfViewer({ url, footer, labels, audio }: {
     else wrap.current?.requestFullscreen();
   };
 
-  if (error) return <div className="flash">{error}</div>;
+  if (error) return (
+    <div className="flash">
+      {labels.failed ?? 'Не вдалося відкрити файл'}
+      <br /><small className="muted">{error}</small>
+    </div>
+  );
   const total = doc?.numPages ?? 0;
 
   return (
