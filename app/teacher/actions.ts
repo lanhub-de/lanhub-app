@@ -65,7 +65,10 @@ export async function moveLesson(formData: FormData) {
   if (!moved && length === before.duration_min && !revive && !reassign) return back(returnTo);
   const patch: Record<string, unknown> = { starts_at: to, duration_min: length };
   if (revive) patch.status = 'scheduled';
-  if (reassign) { patch.teacher_id = newTeacher; patch.pending_teacher = null; }
+  // (only teacher_id: the school cannot write pending_teacher directly, and a
+  // booking still waiting for an invited teacher is handed over via the invite)
+  if (reassign && before.pending_teacher) return back(returnTo, 'Це заняття чекає на запрошену викладачку: спершу вона має прийняти запрошення / This lesson waits for an invited teacher');
+  if (reassign) patch.teacher_id = newTeacher;
   const { error } = await supabase.from('lessons').update(patch).eq('id', id);
   if (error) return back(returnTo, error.message);
   // a note only about lessons still ahead (fixing the journal afterwards is quiet)

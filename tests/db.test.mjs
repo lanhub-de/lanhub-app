@@ -1722,7 +1722,8 @@ test('the school hands a diagnostic to another teacher; a teacher cannot hand he
   assert.equal((await rows(ids.nadiia, 'update public.lessons set teacher_id = $1 where id = $2 returning id', [ids.toma, d.id]).catch(() => [])).length, 0);
   // the school can, also after it was marked "rescheduled"
   await rows(ids.manager, `update public.lessons set status = 'rescheduled' where id = $1`, [d.id]);
-  await rows(ids.manager, `update public.lessons set teacher_id = $1, status = 'scheduled' where id = $2`, [ids.toma, d.id]);
+  // exactly what the "Change" form sends: the same columns, nothing the school cannot write
+  await rows(ids.manager, `update public.lessons set starts_at = starts_at, duration_min = 60, status = 'scheduled', teacher_id = $1 where id = $2`, [ids.toma, d.id]);
   const [now] = await rows(ids.owner, 'select teacher_id, status from public.lessons where id = $1', [d.id]);
   assert.deepEqual([now.teacher_id, now.status], [ids.toma, 'scheduled']);
   assert.equal((await rows(ids.toma, 'select 1 from public.lessons where id = $1', [d.id])).length, 1);
