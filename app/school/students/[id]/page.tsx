@@ -3,8 +3,8 @@ import { notFound } from 'next/navigation';
 import Shell, { Flash } from '@/components/Shell';
 import LessonRow from '@/components/LessonRow';
 import { requireProfile, STAFF } from '@/lib/session';
-import { fmtDate, fmtMoney } from '@/lib/i18n';
-import { LESSON_SELECT, toView, type LessonDb } from '@/lib/lessons';
+import { fmtDate, fmtMoney, SCHOOL_TZ } from '@/lib/i18n';
+import { LESSON_SELECT, lessonUnits, toView, type LessonDb } from '@/lib/lessons';
 import { INVITE, pendingTeachers } from '@/lib/invites';
 import InviteStudent from '@/components/InviteStudent';
 import { addPackage, addToGroup, deleteStudent, extendPackage, recordPayment, setStudentStatus, updatePackage, updateStudent } from '../../actions';
@@ -55,6 +55,39 @@ export default async function StudentPage({
     ? ((await supabase.from('package_usage').select('package_id, student_id, status').eq('group_id', pair.id).neq('student_id', id)).data ?? [])
       .filter((x) => x.status === 'active' || x.status === 'expired')
     : [];
+  // what each package is made of: the held lessons it counted, oldest first, and
+  // for the package now in use the lessons booked ahead that will go into it
+  type PkgLesson = { id: string; starts_at: string; duration_min: number; status: string; teacher_id: string; package_id: string | null };
+  const pkgIds = pkgs.map((p) => p.package_id);
+  const [{ data: inPkgRows }, { data: aheadRows }] = await Promise.all([
+    pkgIds.length
+      ? supabase.from('lessons').select('id, starts_at, duration_min, status, teacher_id, package_id').in('package_id', pkgIds).order('starts_at').returns<PkgLesson[]>()
+      : Promise.resolve({ data: [] as PkgLesson[] }),
+    supabase.from('lessons').select('id, starts_at, duration_min, status, teacher_id, package_id').eq('student_id', id)
+      .eq('kind', 'individual').eq('status', 'scheduled').gte('starts_at', new Date(Date.now() - 30 * 864e5).toISOString())
+      .order('starts_at').returns<PkgLesson[]>(),
+  ]);
+  const lessonsOf = new Map<string, PkgLesson[]>();
+  for (const l of inPkgRows ?? []) lessonsOf.set(l.package_id!, [...(lessonsOf.get(l.package_id!) ?? []), l]);
+  const nowOpen = [...pkgs].filter((p) => (p.status === 'active' || p.status === 'expired') && !p.group_id && Number(p.lessons_left) > 0)
+    .sort((a, b) => String(a.first_lesson_at ?? '9').localeCompare(String(b.first_lesson_at ?? '9')))[0]?.package_id;
+  const whoIds = [...new Set([...(inPkgRows ?? []), ...(aheadRows ?? [])].map((l) => l.teacher_id))];
+  const { data: whoRows } = whoIds.length
+    ? await supabase.from('profiles').select('id, full_name').in('id', whoIds)
+    : { data: [] as { id: string; full_name: string }[] };
+  const whoName = new Map((whoRows ?? []).map((w) => [w.id, w.full_name as string]));
+  const dayFmt = new Intl.DateTimeFormat(profile.locale === 'en' ? 'en-GB' : 'uk-UA', { timeZone: SCHOOL_TZ, weekday: 'short', day: '2-digit', month: '2-digit' });
+  const timeFmt = new Intl.DateTimeFormat('uk-UA', { timeZone: SCHOOL_TZ, hour: '2-digit', minute: '2-digit' });
+  const units = (n: number) => String(n).replace('.', profile.locale === 'en' ? '.' : ',');
+  const lessonLine = (l: PkgLesson, oneTeacher: boolean) => (
+    <li key={l.id}>
+      {dayFmt.format(new Date(l.starts_at))} · {timeFmt.format(new Date(l.starts_at))}
+      {!oneTeacher && <> · {whoName.get(l.teacher_id) ?? '…'}</>}
+      {(l.duration_min || 60) !== 60 && <> · {l.duration_min} {t('minShort')} <span className="muted">({t('pkgTakes', { n: units(lessonUnits(l.duration_min)) })})</span></>}
+      {l.status === 'no_show' && <> · <span className="muted">{t('pkgNoShow')}</span></>}
+    </li>
+  );
+
   const pairHolder = pairPkgElsewhere.length
     ? (await supabase.from('students').select('id, full_name').eq('id', pairPkgElsewhere[0].student_id).maybeSingle()).data
     : null;
@@ -152,6 +185,27 @@ export default async function StudentPage({
                   {fmtMoney(pay.amount, pay.currency)}{pay.method ? ` · ${pay.method}` : ''} · {fmtDate(pay.paid_at, profile.locale)}
                 </span>
               ))}
+              {(() => {
+                const held = lessonsOf.get(p.package_id) ?? [];
+                const ahead = p.package_id === nowOpen ? (aheadRows ?? []) : [];
+                if (!held.length && !ahead.length) return null;
+                const oneTeacher = new Set([...held, ...ahead].map((l) => l.teacher_id)).size <= 1;
+                return (
+                  <details className="pkg-lessons">
+                    <summary className="link-btn">
+                      {t('pkgLessons', { n: held.length })}
+                      {oneTeacher && whoName.get((held[0] ?? ahead[0]).teacher_id) ? ` · ${whoName.get((held[0] ?? ahead[0]).teacher_id)}` : ''}
+                    </summary>
+                    {held.length > 0 && <ol>{held.map((l) => lessonLine(l, oneTeacher))}</ol>}
+                    {ahead.length > 0 && (
+                      <>
+                        <span className="muted" style={{ fontSize: 14 }}>{t('pkgBookedAhead')}</span>
+                        <ul>{ahead.map((l) => lessonLine(l, oneTeacher))}</ul>
+                      </>
+                    )}
+                  </details>
+                );
+              })()}
               {p.group_id && <span className="pill">{t('pkgPairLabel', { name: groupName(p.group_id) })}</span>}
               {pkgInfo.get(p.package_id)?.note && <span className="muted">{pkgInfo.get(p.package_id)?.note}</span>}
               {canPack && p.status === 'active' && (

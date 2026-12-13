@@ -760,3 +760,7 @@ details.waiting[open] > summary::after { transform: rotate(180deg); }
 .staff-banner { display: flex; flex-direction: column; gap: 8px; background: var(--rose); border: 1px solid #ecc9c3; border-left: 5px solid var(--red); }
 .staff-banner-title { font-size: 18px; line-height: 1.3; color: var(--red-deep, var(--red)); }
 .staff-banner p { margin: 0; color: #5a3a35; line-height: 1.5; white-space: pre-line; }
+
+/* a package's lessons on the school's student card */
+.pkg-lessons ol, .pkg-lessons ul { margin: 6px 0 8px; padding-left: 24px; font-size: 14px; line-height: 1.7; }
+.pkg-lessons ul { list-style: circle; color: var(--muted, #776c66); }
