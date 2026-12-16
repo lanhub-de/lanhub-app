@@ -122,6 +122,13 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
 
   const myStudents = (students.data ?? []).filter((s) => (who.pending ? s.pending_teacher === who.pending : s.teacher_id === who.id && !s.pending_teacher));
   const roomOf = readOnly ? new Map<string, number>() : await bookingRooms(supabase, myStudents.map((s) => s.id));
+  // a pair's student with no package of her own is booked through the pair (its shared
+  // package), so she is not offered on her own, where she would only show "no package"
+  const pairIds = (groups.data ?? []).filter((g) => g.kind === 'pair').map((g) => g.id);
+  const inPair = new Set(pairIds.length
+    ? ((await supabase.from('group_members').select('student_id').in('group_id', pairIds)).data ?? []).map((m) => m.student_id as string)
+    : []);
+  const bookable = myStudents.filter((s) => !(inPair.has(s.id) && (roomOf.get(s.id) ?? 0) <= 0));
   // students whose level nobody has set: the level decides the rate, so the teacher is asked first thing
   const noLevel = who.pending ? [] : myStudents.filter((s) => !s.level?.trim());
   // school notices; one that points to a library folder waits until it has files. The owner or
@@ -197,7 +204,7 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
                   students={(students.data ?? []).map((s) => ({ id: s.id, full_name: s.full_name, level: s.level }))} />
               )}
               {!readOnly && <ScheduleLesson t={t} locale={profile.locale} returnTo={here}
-                students={myStudents.map((s) => ({ id: s.id, name: s.full_name, level: s.level, left: roomOf.get(s.id) ?? null }))}
+                students={bookable.map((s) => ({ id: s.id, name: s.full_name, level: s.level, left: roomOf.get(s.id) ?? null }))}
                 groups={(groups.data ?? []).map((g) => ({ id: g.id, name: g.name, tz: g.tz, days: g.days, time: g.start_time }))}
                 teacherId={who.viewing && !who.pending ? who.id : undefined}
                 pending={who.pending} pastRule={teacherPastRule(profile.role)}
