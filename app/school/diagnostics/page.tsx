@@ -57,7 +57,7 @@ export default async function DiagnosticsPage({ searchParams }: { searchParams: 
       <Flash error={sp.e === 'WHY_NEEDED' ? t('whyNeeded') : sp.e} />
       <div className="mgr-layout">
         <div className="mgr-main">
-          <ManagerTasks tasks={tasks} only={['diagnostic']} t={t} locale={profile.locale} nameOf={nameOf} returnTo="/school/diagnostics" insta={data.insta} />
+          <ManagerTasks tasks={tasks} only={['link', 'diagnostic']} t={t} locale={profile.locale} nameOf={nameOf} returnTo="/school/diagnostics" insta={data.insta} />
           {unmarked.length > 0 && (
             <section className="card">
               <h2>{t('dgUnmarkedTitle')}</h2>

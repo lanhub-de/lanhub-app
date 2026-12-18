@@ -3,10 +3,10 @@
 // comes and disappears when it is resolved (a new package, a payment, a mark).
 import type { SupabaseClient } from '@supabase/supabase-js';
 
-export type TaskKind = 'diagnostic' | 'last' | 'feedback' | 'payment' | 'renewal' | 'nopackage';
-export const TASK_ORDER: TaskKind[] = ['diagnostic', 'last', 'feedback', 'payment', 'renewal', 'nopackage'];
+export type TaskKind = 'link' | 'diagnostic' | 'last' | 'feedback' | 'payment' | 'renewal' | 'nopackage';
+export const TASK_ORDER: TaskKind[] = ['link', 'diagnostic', 'last', 'feedback', 'payment', 'renewal', 'nopackage'];
 export const TASK_COLOR: Record<TaskKind | 'ends', string> = {
-  diagnostic: '#6b3fa0', last: '#a30000', feedback: '#1f5fa8', payment: '#b06100', renewal: '#8a817a', nopackage: '#1f1a17', ends: '#8a817a',
+  link: '#0b7a5a', diagnostic: '#6b3fa0', last: '#a30000', feedback: '#1f5fa8', payment: '#b06100', renewal: '#8a817a', nopackage: '#1f1a17', ends: '#8a817a',
 };
 
 // Why a student does not continue after a package / does not buy after a diagnostic.
@@ -40,6 +40,8 @@ export type Task = {
   next?: string | null; planned?: number; uncovered?: number; lesson?: Les; ended?: string | null; expired?: boolean;
   // the lesson today that has not happened yet (the task is up from the morning; write after it)
   today?: string | null;
+  // the Zoom link to send (the "send the link" task)
+  zoom?: string | null;
 };
 export type CalEvent = { day: string; kind: TaskKind | 'ends'; student: Stu; at: string };
 
@@ -47,6 +49,12 @@ const units = (min: number) => Math.round(((min || 60) / 60) * 100) / 100;
 const num = (v: number | string | null | undefined) => Number(v ?? 0);
 export const kyivDay = (iso: string | Date) =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Kyiv', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso));
+
+// The Zoom link a lesson runs on (its own, the student's, or the teacher's room).
+async function zoomFor(supabase: SupabaseClient, ids: string[]) {
+  const pairs = await Promise.all(ids.map(async (id) => [id, (await supabase.rpc('lesson_zoom', { lid: id })).data as string | null] as const));
+  return new Map(pairs.filter(([, z]) => !!z) as [string, string][]);
+}
 
 // Everything the to-do list needs, in one go. Pay is never read here.
 export async function loadManagerData(supabase: SupabaseClient) {
@@ -78,6 +86,8 @@ export async function loadManagerData(supabase: SupabaseClient) {
     groups: (groups.data ?? []) as { id: string; name: string; level: string | null; kind: string; teacher_id: string | null }[],
     members: (members.data ?? []) as { group_id: string; student_id: string }[],
     insta: new Map(((insta.data ?? []) as { student_id: string; handle: string }[]).map((x) => [x.student_id, x.handle])),
+    zoom: await zoomFor(supabase, (diagnostics.data ?? []).filter((l) => l.status === 'scheduled'
+      && new Date(l.starts_at).getTime() > Date.now() && new Date(l.starts_at).getTime() < Date.now() + 2 * 864e5).map((l) => l.id)),
   };
 }
 export type ManagerData = Awaited<ReturnType<typeof loadManagerData>>;
@@ -118,6 +128,7 @@ export function buildTasks(d: ManagerData, now = new Date()) {
   // the day's asks when they start, the task shows the lesson's time, and they write after it.
   // The calendar keeps the real clock.
   const today = kyivDay(now);
+  const tomorrow = kyivDay(new Date(now.getTime() + 864e5));
   const due = (iso: string) => kyivDay(iso) <= today;
 
   for (const s of d.students) {
@@ -186,6 +197,10 @@ export function buildTasks(d: ManagerData, now = new Date()) {
     if (!s) continue;
     const ahead = l.status === 'scheduled' && new Date(l.starts_at) > now;
     if (ahead) events.push({ day: kyivDay(l.starts_at), kind: 'diagnostic', student: s, at: l.starts_at });
+    // the link goes out the day before (or right away for one booked for today), until it starts
+    if (ahead && (kyivDay(l.starts_at) === tomorrow || kyivDay(l.starts_at) === today)) {
+      push({ kind: 'link', ref: l.id, student: s, teacherId: l.teacher_id, lesson: l, next: l.starts_at, zoom: d.zoom?.get(l.id) ?? null });
+    }
     // a task from the morning of its day; one not marked yet still counts for a week
     const unmarked = l.status === 'scheduled' && due(l.starts_at) && new Date(l.starts_at).getTime() > now.getTime() - 7 * 864e5;
     if ((l.status !== 'done' && !unmarked) || s.status !== 'active') continue;

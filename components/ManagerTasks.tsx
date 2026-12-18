@@ -68,6 +68,7 @@ export default function ManagerTasks({
                       <span className="muted">{[s.level, teacher].filter(Boolean).map((x) => ` · ${x}`).join('')}</span>
                       {insta?.get(s.id) && <> · <Insta handle={insta.get(s.id)} /></>}</div>
                     <div className="task-sub">
+                      {kind === 'link' && t('tLinkSub', { when: fmtDateTime(task.next!, locale), teacher })}
                       {kind === 'diagnostic' && (task.today
                         ? t('tDiagToday', { time: fmtTime(task.today) })
                         : t('tDiagSub', { date: fmtDateTime(task.lesson!.starts_at, locale) }))}
@@ -88,7 +89,15 @@ export default function ManagerTasks({
                   {task.total != null && task.used != null && kind !== 'renewal' && (
                     <Meter used={task.used} total={task.total} color={color} paid={kind === 'payment' ? task.paid : undefined} />
                   )}
+                  {kind === 'link' && (
+                    <div className="task-link">
+                      {task.zoom ? <a href={task.zoom} target="_blank" rel="noreferrer">{task.zoom}</a> : <span className="muted">{t('tLinkNoZoom')}</span>}
+                    </div>
+                  )}
                   <div className="task-actions">
+                    {kind === 'link' && (
+                      <Wrote t={t} task={task} returnTo={returnTo} mode="done" label={t('tLinkSent')} className="small primary" />
+                    )}
                     {kind === 'diagnostic' && (
                       <>
                         <Link href={`${card(s.id)}?pkg=1#pkg`} className="btn small" style={{ background: color, borderColor: color, color: '#fff' }}>{t('tBought')}</Link>
