@@ -49,6 +49,33 @@ export default async function SchoolOverview() {
   const ended = notRenewed.data ?? [];
   const late = unmarked.data ?? [];
 
+  // who left this month (and who is finishing her package without continuing).
+  // Someone who only had a level check and never bought anything is listed apart.
+  type Gone = { id: string; full_name: string; teacher_id: string | null; left_at: string | null; left_reason: string | null; status: string };
+  const { data: goneRows } = await supabase.from('students').select('id, full_name, teacher_id, left_at, left_reason, status')
+    .or(`and(status.eq.left,left_at.gte.${month}T00:00:00+02:00),and(status.eq.active,leaves_after_package.eq.true)`)
+    .order('left_at', { ascending: true }).returns<Gone[]>();
+  const goneIds = (goneRows ?? []).map((s) => s.id);
+  const [{ data: hadPkg }, { data: hadGroup }] = goneIds.length
+    ? await Promise.all([
+        supabase.from('packages').select('student_id').in('student_id', goneIds).neq('status', 'cancelled'),
+        supabase.from('group_members').select('student_id').in('student_id', goneIds),
+      ])
+    : [{ data: [] }, { data: [] }];
+  const studied = new Set([...(hadPkg ?? []), ...(hadGroup ?? [])].map((r) => r.student_id as string));
+  const leftNow = (goneRows ?? []).filter((s) => s.status === 'left' && studied.has(s.id));
+  const leavingNow = (goneRows ?? []).filter((s) => s.status === 'active');
+  const noBuy = (goneRows ?? []).filter((s) => s.status === 'left' && !studied.has(s.id));
+  const goneLine = (s: Gone) => (
+    <div key={s.id} style={{ padding: '6px 0', borderTop: '1px solid var(--sand)' }}>
+      <Link href={`/school/students/${s.id}`} style={{ fontWeight: 600 }}>{s.full_name}</Link>
+      <span className="muted" style={{ fontSize: 13 }}>
+        {[nameOf.get(s.teacher_id ?? ''), s.left_reason ? t(`why_${s.left_reason}` as never) : null, s.left_at ? fmtDate(s.left_at, profile.locale) : null]
+          .filter(Boolean).map((x) => ` · ${x}`).join('')}
+      </span>
+    </div>
+  );
+
   return (
     <Shell profile={profile} t={t} active="/school">
       <div className="spread" style={{ alignItems: 'baseline', marginBottom: 16 }}>
@@ -76,6 +103,11 @@ export default async function SchoolOverview() {
             <small>{t('reviewHint')}</small>
           </Link>
         )}
+        <a href="#gone" className="card stat">
+          <span className="muted">{t('leftThisMonth')}</span>
+          <span className="big" style={{ color: 'var(--ink)' }}>{leftNow.length}</span>
+          <small>{leavingNow.length > 0 ? t('leavingNowN', { n: leavingNow.length }) : leftNow.slice(0, 3).map((s) => s.full_name).join(', ')}</small>
+        </a>
         <div className="card stat">
           <span className="muted">{t('notRenewed')}</span>
           <span className="big" style={{ color: 'var(--ink)' }}>{ended.length}</span>
@@ -112,6 +144,22 @@ export default async function SchoolOverview() {
               </span>
             </div>
           ))}
+        </details>
+      )}
+
+      {(leftNow.length > 0 || leavingNow.length > 0 || noBuy.length > 0) && (
+        <details className="card" id="gone" style={{ marginBottom: 20 }}>
+          <summary>{t('leftThisMonth')} · {leftNow.length}</summary>
+          {leftNow.map(goneLine)}
+          {leavingNow.length > 0 && (
+            <>
+              <h3 style={{ fontSize: 15, margin: '14px 0 4px' }}>{t('leavingNowTitle')} · {leavingNow.length}</h3>
+              {leavingNow.map(goneLine)}
+            </>
+          )}
+          {noBuy.length > 0 && (
+            <p className="muted" style={{ fontSize: 13, marginBottom: 0 }}>{t('leftNoBuy', { names: noBuy.map((s) => s.full_name).join(', ') })}</p>
+          )}
         </details>
       )}
 
