@@ -767,3 +767,14 @@ details.waiting[open] > summary::after { transform: rotate(180deg); }
 
 /* the Zoom link on a "send the link" task, easy to copy */
 .task-link { font-size: 13px; word-break: break-all; margin: 2px 0 6px; }
+
+/* exam certificates */
+.results { display: flex; flex-direction: column; gap: 12px; }
+.result-row { display: flex; gap: 12px; align-items: flex-start; }
+.result-file { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 8px; background: var(--rose); display: flex; align-items: center; justify-content: center; overflow: hidden; text-decoration: none; font-size: 26px; }
+.result-file img { width: 100%; height: 100%; object-fit: cover; }
+.result-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.result-add > summary { list-style: none; display: inline-block; cursor: pointer; }
+.result-add > summary::-webkit-details-marker { display: none; }
+.result-del > summary { list-style: none; cursor: pointer; }
+.result-del > summary::-webkit-details-marker { display: none; }

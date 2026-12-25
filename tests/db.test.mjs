@@ -1737,3 +1737,40 @@ test('only the owner marks a library folder downloadable', async () => {
   const [row] = await rows(ids.nadiia, 'select name, downloadable from public.library_folders where id = $1', [f.id]);
   assert.deepEqual([row.name, row.downloadable], ['Новий рік 2027', true]);
 });
+
+test('a teacher uploads her student\'s certificate, also after the student left; the school sees it, students and other teachers do not', async () => {
+  const [st] = await rows(ids.owner, `insert into public.students (full_name, level, teacher_id) values ('Іспит B1', 'B1', $1) returning id`, [ids.nadiia]);
+  await person('certstud', 'Студентка з сертифікатом', 'student');
+  await db.query('update public.students set profile_id = $1 where id = $2', [ids.certstud, st.id]);
+  // she has left: her former teacher can still add the result
+  await rows(ids.owner, `update public.students set status = 'left', left_at = now(), left_reason = 'goal' where id = $1`, [st.id]);
+
+  const path = `${st.id}/cert1.pdf`;
+  await rows(ids.nadiia, `insert into storage.objects (bucket_id, name) values ('results', $1)`, [path]);
+  const [r] = await rows(ids.nadiia,
+    `insert into public.student_results (student_id, exam, level, score, exam_date, file_path) values ($1, 'telc Deutsch B1', 'B1', '283,5 / 300', '2026-12-12', $2) returning id, uploaded_by`,
+    [st.id, path]);
+  assert.equal(r.uploaded_by, ids.nadiia);
+
+  // another teacher can neither add nor see it
+  assert.ok(await fails(ids.toma, `insert into storage.objects (bucket_id, name) values ('results', $1)`, [`${st.id}/x.pdf`]));
+  assert.ok(await fails(ids.toma, `insert into public.student_results (student_id, exam, file_path) values ($1, 'x', $2)`, [st.id, `${st.id}/x.pdf`]));
+  assert.equal((await rows(ids.toma, 'select 1 from public.student_results where student_id = $1', [st.id])).length, 0);
+  assert.equal((await rows(ids.toma, `select 1 from storage.objects where bucket_id = 'results'`)).length, 0);
+  // the student herself does not see it either
+  assert.equal((await rows(ids.certstud, 'select 1 from public.student_results')).length, 0);
+  assert.equal((await rows(ids.certstud, `select 1 from storage.objects where bucket_id = 'results'`)).length, 0);
+  // the school does
+  for (const who of [ids.owner, ids.manager, ids.agata]) {
+    assert.equal((await rows(who, 'select 1 from public.student_results where id = $1', [r.id])).length, 1);
+    assert.equal((await rows(who, `select 1 from storage.objects where bucket_id = 'results' and name = $1`, [path])).length, 1);
+  }
+  // a file must sit in the student's own folder
+  assert.ok(await fails(ids.nadiia, `insert into public.student_results (student_id, exam, file_path) values ($1, 'x', 'elsewhere/y.pdf')`, [st.id]));
+
+  // only the uploader (or the owner) removes it, file first, then the row
+  assert.equal((await rows(ids.manager, `delete from storage.objects where bucket_id = 'results' and name = $1 returning name`, [path])).length, 0);
+  assert.equal((await rows(ids.manager, 'delete from public.student_results where id = $1 returning id', [r.id])).length, 0);
+  assert.equal((await rows(ids.nadiia, `delete from storage.objects where bucket_id = 'results' and name = $1 returning name`, [path])).length, 1);
+  assert.equal((await rows(ids.nadiia, 'delete from public.student_results where id = $1 returning id', [r.id])).length, 1);
+});

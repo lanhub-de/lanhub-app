@@ -13,6 +13,9 @@ import { Flash } from '@/components/Shell';
 import Submit from '@/components/Submit';
 import ScheduleLesson from '@/components/ScheduleLesson';
 import InviteStudent from '@/components/InviteStudent';
+import ResultUpload from '@/components/ResultUpload';
+import ResultsList from '@/components/ResultsList';
+import { RESULT_COLUMNS, resultLabels, withResultLinks, type ExamResult } from '@/lib/results';
 
 type L = {
   id: string; starts_at: string; status: string; recording_url: string | null; homework_url: string | null; note: string | null; homework_text: string | null;
@@ -40,11 +43,13 @@ export default async function StudentFolder({
   const from = new Date(Date.now() - 120 * 864e5).toISOString();
   const lessonsQ = supabase.from('lessons').select('id, starts_at, status, recording_url, homework_url, note, homework_text, marked_at, created_at')
     .eq('student_id', id).gte('starts_at', from).order('starts_at', { ascending: false }).limit(60);
-  const [lessonsRes, notesRes, pkg] = await Promise.all([
+  const [lessonsRes, notesRes, pkg, resultsRes] = await Promise.all([
     who.pending ? lessonsQ.eq('pending_teacher', who.pending) : lessonsQ.eq('teacher_id', who.id),
     supabase.from('student_notes').select('notes').eq('student_id', id).maybeSingle(),
     supabase.from('package_usage').select('student_id, lessons_total, lessons_used, lessons_left, valid_until, status, paid_lessons').eq('student_id', id).neq('status', 'cancelled'),
+    supabase.from('student_results').select(RESULT_COLUMNS).eq('student_id', id).order('created_at', { ascending: false }),
   ]);
+  const results = await withResultLinks(supabase, (resultsRes.data ?? []) as unknown as ExamResult[]);
   const lessons = (lessonsRes.data ?? []) as L[];
   const ids = lessons.map((l) => l.id);
   const [files, hwRes] = await Promise.all([
@@ -196,6 +201,12 @@ export default async function StudentFolder({
             <small className="muted">{t('teacherNotesHint')}</small>
             <Submit className="primary small">{t('save')}</Submit>
           </form>
+          <div className="card stack" style={{ gap: 10 }}>
+            <h2 style={{ margin: 0 }}>{t('resCardTitle')}</h2>
+            <ResultsList results={results} t={t} locale={profile.locale} me={profile.id} isOwner={profile.role === 'owner'} returnTo={here} />
+            {!who.pending && <ResultUpload labels={resultLabels(t)} studentId={s.id} defaultLevel={s.level} />}
+            <small className="muted">{t('resCardHint')}</small>
+          </div>
           <div className="card">
             <h2 style={{ marginTop: 0 }}>{t('mePackage')}</h2>
             {onHold && <div className="attention hold-note" style={{ marginBottom: 8 }}>{t('holdLong')}</div>}

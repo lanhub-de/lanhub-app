@@ -22,6 +22,7 @@ function navFor(profile: Profile, t: T): NavItem[] {
         ...teaching,
         chat,
         { href: '/school/students', label: t('navStudents') },
+        { href: '/results', label: t('navResults') },
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
         { href: '/school/payouts', label: t('navPayouts') },
@@ -36,6 +37,7 @@ function navFor(profile: Profile, t: T): NavItem[] {
         ...teaching,
         chat,
         { href: '/school/students', label: t('navStudents') },
+        { href: '/results', label: t('navResults') },
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
         ...library,
@@ -48,10 +50,11 @@ function navFor(profile: Profile, t: T): NavItem[] {
         { href: '/school/diagnostics', label: t('navDiagnostics') },
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
+        { href: '/results', label: t('navResults') },
         chat,
       ];
     case 'teacher':
-      return [...teaching, chat, ...library];
+      return [...teaching, chat, ...library, { href: '/results', label: t('navResults') }];
     case 'student':
       return [{ href: '/me', label: t('navCourse') }, chat];
     default:

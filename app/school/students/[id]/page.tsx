@@ -12,6 +12,9 @@ import Submit from '@/components/Submit';
 import WhyForm from '@/components/WhyForm';
 import PackageFields from '@/components/PackageFields';
 import Insta from '@/components/Insta';
+import ResultUpload from '@/components/ResultUpload';
+import ResultsList from '@/components/ResultsList';
+import { RESULT_COLUMNS, resultLabels, withResultLinks, type ExamResult } from '@/lib/results';
 
 export default async function StudentPage({
   params, searchParams,
@@ -41,6 +44,8 @@ export default async function StudentPage({
   const insta = canSell ? (await supabase.from('student_instagram').select('handle').eq('student_id', id).maybeSingle()).data?.handle ?? null : null;
   if (!student.data) notFound();
   const s = student.data;
+  const resultsRes = await supabase.from('student_results').select(RESULT_COLUMNS).eq('student_id', id).order('created_at', { ascending: false });
+  const results = await withResultLinks(supabase, (resultsRes.data ?? []) as unknown as ExamResult[]);
   const pkgInfo = new Map((packageRows.data ?? []).map((p) => [p.id as string, p as { id: string; validity_months: number; note: string | null }]));
   const pkgs = (packages.data ?? []).sort((a, b) => String(b.first_lesson_at ?? '9').localeCompare(String(a.first_lesson_at ?? '9')));
   const paysByPkg = new Map<string, { amount: number; currency: string; method: string | null; paid_at: string }[]>();
@@ -323,6 +328,13 @@ export default async function StudentPage({
               </select>
               <Submit className="small">{t('add')}</Submit>
             </form>
+          </div>
+
+          <div className="card stack" style={{ gap: 10 }}>
+            <h2 style={{ margin: 0 }}>{t('resCardTitle')}</h2>
+            <ResultsList results={results} t={t} locale={profile.locale} me={profile.id} isOwner={profile.role === 'owner'}
+              returnTo={`/school/students/${id}`} empty={t('resNoneStudent')} />
+            <ResultUpload labels={resultLabels(t)} studentId={id} defaultLevel={s.level} />
           </div>
 
           {(profile.role === 'owner' || (profile.role === 'manager' && !lessonCount)) && (
