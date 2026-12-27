@@ -1774,3 +1774,13 @@ test('a teacher uploads her student\'s certificate, also after the student left;
   assert.equal((await rows(ids.nadiia, `delete from storage.objects where bucket_id = 'results' and name = $1 returning name`, [path])).length, 1);
   assert.equal((await rows(ids.nadiia, 'delete from public.student_results where id = $1 returning id', [r.id])).length, 1);
 });
+
+test('money paid out ahead lowers what is left to pay, not what the teacher earned', async () => {
+  const month = '2026-03-01';
+  await rows(ids.owner, `insert into public.payout_adjustments (teacher_id, month, description, amount) values ($1, $2, 'Zoom', 900)`, [ids.toma, month]);
+  await rows(ids.owner, `insert into public.payout_adjustments (teacher_id, month, description, amount, kind) values ($1, $2, 'Виплачено 25.03', -600, 'paid')`, [ids.toma, month]);
+  const [m] = await rows(ids.owner, 'select total, earned, paid_out from public.monthly_payouts where teacher_id = $1 and month = $2', [ids.toma, month]);
+  assert.deepEqual([Number(m.total), Number(m.earned), Number(m.paid_out)], [300, 900, 600]);
+  // a payment is always a minus line
+  assert.ok(await fails(ids.owner, `insert into public.payout_adjustments (teacher_id, month, description, amount, kind) values ($1, $2, 'x', 600, 'paid')`, [ids.toma, month]));
+});

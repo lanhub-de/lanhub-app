@@ -863,6 +863,11 @@ const uk = {
   resNoneStudent: 'Сертифікатів ще немає.',
   resCardTitle: 'Сертифікати',
   resCardHint: 'Студент їх не бачить, бачить лише школа.',
+  payoutsEarnedPaid: 'нараховано {earned}, вже виплачено {paid}',
+  adjKind: 'Що це',
+  adjKindExtra: 'Додаткова сума (Zoom, бонус, правка)',
+  adjKindPaid: 'Вже виплачено (аванс)',
+  adjDescHint: 'Zoom; для виплати можна лишити порожнім',
 };
 
 const en: typeof uk = {
@@ -1717,6 +1722,11 @@ const en: typeof uk = {
   resNoneStudent: 'No certificates yet.',
   resCardTitle: 'Certificates',
   resCardHint: 'The student does not see them, only the school does.',
+  payoutsEarnedPaid: 'earned {earned}, already paid {paid}',
+  adjKind: 'Type',
+  adjKindExtra: 'Extra amount (Zoom, bonus, fix)',
+  adjKindPaid: 'Already paid (advance)',
+  adjDescHint: 'Zoom; may stay empty for a payment',
 };
 
 export type Key = keyof typeof uk;

@@ -39,7 +39,8 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
     supabase.from('lessons').select('group_id').eq('kind', 'group').eq('status', 'done').gte('starts_at', from).lt('starts_at', to),
     supabase.from('group_members').select('group_id'),
     supabase.from('lessons').select('id', { count: 'exact', head: true }).eq('kind', 'diagnostic').eq('status', 'done').gte('starts_at', from).lt('starts_at', to),
-    supabase.from('monthly_payouts').select('total, currency').eq('month', month).returns<{ total: number | string; currency: string }[]>(),
+    // the month's teacher cost is what they earned in it, also the part already paid out
+    supabase.from('monthly_payouts').select('earned, currency').eq('month', month).returns<{ earned: number | string; currency: string }[]>(),
     supabase.from('school_settings').select('key, value').like('key', 'costs:%'),
     nbuRates(),
   ]);
@@ -55,7 +56,7 @@ export default async function FinancePage({ searchParams }: { searchParams: Prom
   const membersOf = new Map<string, number>();
   for (const m of members.data ?? []) membersOf.set(m.group_id, (membersOf.get(m.group_id) ?? 0) + 1);
   const groupStudentLessons = (groupLessons.data ?? []).reduce((sum, l) => sum + (membersOf.get(l.group_id ?? '') ?? 0), 0);
-  const teachersUah = (payouts.data ?? []).reduce((sum, p) => sum + toUah(Number(p.total), p.currency, nbu.rates), 0);
+  const teachersUah = (payouts.data ?? []).reduce((sum, p) => sum + toUah(Number(p.earned), p.currency, nbu.rates), 0);
   const { costs, from: costsFrom } = costsFor(month, settings.data ?? []);
   const net = netIncome({
     individualEur: fin.revenue.total, noPackageEur: fin.coverage.noPackageEur, groupStudentLessons,

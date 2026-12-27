@@ -19,7 +19,7 @@ export default async function PayoutsPage({
   await syncAllowances(supabase, month);
 
   const [summary, lines, adjustments, teachers] = await Promise.all([
-    supabase.from('monthly_payouts').select('teacher_id, teacher_name, total, lessons_count, review_status, currency').eq('month', month).order('teacher_name'),
+    supabase.from('monthly_payouts').select('teacher_id, teacher_name, total, earned, paid_out, lessons_count, review_status, currency').eq('month', month).order('teacher_name'),
     supabase.from('lesson_pay')
       .select('amount, currency, teacher_id, lessons(starts_at, kind, status, students!lessons_student_id_fkey(full_name, level), groups!lessons_group_id_fkey(name))')
       .eq('month', month).returns<PayLine[]>(),
@@ -28,6 +28,8 @@ export default async function PayoutsPage({
   ]);
 
   const total = (summary.data ?? []).reduce((s, r) => s + Number(r.total), 0);
+  const earned = (summary.data ?? []).reduce((s, r) => s + Number(r.earned), 0);
+  const paidOut = (summary.data ?? []).reduce((s, r) => s + Number(r.paid_out), 0);
   const months: string[] = [];
   const cur = new Date(currentMonthStart() + 'T00:00:00Z');
   for (let i = -1; i < 12; i++) months.push(new Date(Date.UTC(cur.getUTCFullYear(), cur.getUTCMonth() - i, 1)).toISOString().slice(0, 10));
@@ -47,6 +49,9 @@ export default async function PayoutsPage({
       <div className="card" style={{ marginBottom: 16 }}>
         <div className="muted">{t('payoutsMonth', { month: fmtMonth(month, profile.locale) })}</div>
         <div className="big">{fmtMoney(total)}</div>
+        {paidOut > 0 && (
+          <div className="muted" style={{ fontSize: 14 }}>{t('payoutsEarnedPaid', { earned: fmtMoney(earned), paid: fmtMoney(paidOut) })}</div>
+        )}
       </div>
 
       <div className="stack">
@@ -61,6 +66,9 @@ export default async function PayoutsPage({
                 <span style={{ fontWeight: 600 }}>{r.teacher_name}</span>
                 <span className="row">
                   <span className="muted">{r.lessons_count} {t('lessonsCount')}</span>
+                  {Number(r.paid_out) > 0 && (
+                    <span className="muted">{t('payoutsEarnedPaid', { earned: fmtMoney(r.earned, r.currency), paid: fmtMoney(r.paid_out, r.currency) })} ·</span>
+                  )}
                   <strong>{fmtMoney(r.total, r.currency)}</strong>
                   <span className={`pill ${r.review_status === 'paid' ? 'ok' : ''}`}>{t(`review_${r.review_status}` as never)}</span>
                 </span>
@@ -123,7 +131,13 @@ export default async function PayoutsPage({
               {(teachers.data ?? []).map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
             </select>
           </label>
-          <label>{t('description')}<input name="description" required placeholder="Zoom" /></label>
+          <label>{t('adjKind')}
+            <select name="kind" defaultValue="adjustment">
+              <option value="adjustment">{t('adjKindExtra')}</option>
+              <option value="paid">{t('adjKindPaid')}</option>
+            </select>
+          </label>
+          <label>{t('description')}<input name="description" placeholder={t('adjDescHint')} /></label>
           <label>{t('amount')}<input name="amount" type="number" step="0.01" required /></label>
           <Submit className="primary">{t('add')}</Submit>
         </form>

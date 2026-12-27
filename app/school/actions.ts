@@ -306,11 +306,20 @@ export async function extendPackage(f: FormData) {
   done(`/school/students/${studentId}`, error?.message);
 }
 
+// An extra line on a teacher's month, or money already paid out for it: a
+// payment is stored as a minus line of kind 'paid', so the month shows what is
+// left to pay while the finance page still counts the whole month's cost.
 export async function addAdjustment(f: FormData) {
   const month = str(f, 'month');
+  const paid = str(f, 'kind') === 'paid';
+  const amount = Number(str(f, 'amount'));
+  const today = new Intl.DateTimeFormat('uk-UA', { timeZone: 'Europe/Kyiv', day: '2-digit', month: '2-digit' }).format(new Date());
+  const description = str(f, 'description') || (paid ? `Виплачено ${today}` : '');
+  if (!description) done(`/school/payouts?month=${month}`, 'Describe the line');
   const supabase = await supabaseServer();
   const { error } = await supabase.from('payout_adjustments').insert({
-    teacher_id: str(f, 'teacher_id'), month, description: str(f, 'description'), amount: Number(str(f, 'amount')),
+    teacher_id: str(f, 'teacher_id'), month, description,
+    amount: paid ? -Math.abs(amount) : amount, kind: paid ? 'paid' : 'adjustment',
   });
   done(`/school/payouts?month=${month}`, error?.message);
 }
