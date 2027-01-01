@@ -151,6 +151,12 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
       : []);
     notices = open.filter((n) => !n.folder_id || filled.has(n.folder_id));
   }
+  // mock exams where she has participants (from a week ago on)
+  type MockMine = { event_id: string; mock_events: { id: string; title: string; starts_at: string } | null };
+  const mockMine = who.pending ? [] : ((await supabase.from('mock_participants').select('event_id, mock_events(id, title, starts_at)')
+    .eq('teacher_id', who.id).returns<MockMine[]>()).data ?? [])
+    .filter((m) => m.mock_events && new Date(m.mock_events.starts_at).getTime() > now.getTime() - 7 * 864e5);
+  const mockCards = [...new Map(mockMine.map((m) => [m.event_id, { ev: m.mock_events!, n: mockMine.filter((x) => x.event_id === m.event_id).length }])).values()];
   const pkgByStudent = packagesByStudent((packages.data ?? []).filter((p) => p.status === 'active' || p.status === 'expired'));
   // package used up and no new one yet: the managers wait for a decision, no lessons for now
   const finishing = new Set((students.data ?? []).filter((s) => s.leaves_after_package).map((s) => s.id));
@@ -435,6 +441,13 @@ export default async function TeacherPage({ searchParams }: { searchParams: Prom
               </div>
             </div>
           )}
+
+          {mockCards.map((m) => (
+            <Link key={m.ev.id} href={`/mocks/${m.ev.id}`} className="card hw-tile">
+              <span><strong>{t('mockTeacherCard', { title: m.ev.title, n: m.n })}</strong></span>
+              <span className="hw-count">{m.n}</span>
+            </Link>
+          ))}
 
           <Link href={`/teacher/homework${q ? `?${q}` : ''}`} className="card hw-tile">
             <span>

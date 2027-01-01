@@ -778,3 +778,11 @@ details.waiting[open] > summary::after { transform: rotate(180deg); }
 .result-add > summary::-webkit-details-marker { display: none; }
 .result-del > summary { list-style: none; cursor: pointer; }
 .result-del > summary::-webkit-details-marker { display: none; }
+
+/* mock exams */
+.mock-event-card { display: block; color: var(--ink); text-decoration: none; }
+.mock-row.mock-expired { border-left: 4px solid var(--red); }
+.mock-section { border-top: 1px solid var(--line, #eee); margin-top: 12px; padding-top: 12px; }
+.mock-section h3 { margin: 0 0 4px; font-size: 15px; }
+.mock-money { border: 1px solid var(--line, #eee); border-radius: 8px; padding: 8px 10px; }
+.mock-money legend { font-size: 14px; padding: 0 4px; }

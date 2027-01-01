@@ -23,6 +23,7 @@ function navFor(profile: Profile, t: T): NavItem[] {
         chat,
         { href: '/school/students', label: t('navStudents') },
         { href: '/results', label: t('navResults') },
+        { href: '/mocks', label: t('navMocks') },
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
         { href: '/school/payouts', label: t('navPayouts') },
@@ -38,6 +39,7 @@ function navFor(profile: Profile, t: T): NavItem[] {
         chat,
         { href: '/school/students', label: t('navStudents') },
         { href: '/results', label: t('navResults') },
+        { href: '/mocks', label: t('navMocks') },
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
         ...library,
@@ -51,6 +53,7 @@ function navFor(profile: Profile, t: T): NavItem[] {
         { href: '/school/groups', label: t('navGroups') },
         { href: '/school/lessons', label: t('navLessons') },
         { href: '/results', label: t('navResults') },
+        { href: '/mocks', label: t('navMocks') },
         chat,
       ];
     case 'teacher':

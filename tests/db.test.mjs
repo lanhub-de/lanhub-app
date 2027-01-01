@@ -1784,3 +1784,38 @@ test('money paid out ahead lowers what is left to pay, not what the teacher earn
   // a payment is always a minus line
   assert.ok(await fails(ids.owner, `insert into public.payout_adjustments (teacher_id, month, description, amount, kind) values ($1, $2, 'x', 600, 'paid')`, [ids.toma, month]));
 });
+
+test('mock exam: managers sign people up, a teacher sees only her pairs without contacts or money', async () => {
+  const [ev] = await rows(ids.manager,
+    `insert into public.mock_events (title, exam, starts_at, capacity, price, account, signup_until, refund_until, writing_max, speaking_max)
+     values ('telc B1 mock', 'telc B1', '2027-01-23 10:00+00', 20, 49, '@lanhub.deutsch', '2027-01-21', '2027-01-21', 45, 75) returning id`);
+  const [p] = await rows(ids.manager,
+    `insert into public.mock_participants (event_id, full_name, status, exam) values ($1, 'Mock Person', 'paid', 'telc B1') returning id`, [ev.id]);
+  await rows(ids.manager, `insert into public.mock_participant_contacts (participant_id, instagram, email, source) values ($1, 'nick', 'm@example.com', 'comment')`, [p.id]);
+  await rows(ids.manager, `insert into public.mock_participant_money (participant_id, amount, paid_at, method) values ($1, 49, '2027-01-01', 'WayForPay')`, [p.id]);
+
+  // a teacher without a pair sees nothing of it
+  assert.equal((await rows(ids.toma, 'select 1 from public.mock_events')).length, 0);
+  assert.equal((await rows(ids.toma, 'select 1 from public.mock_participants')).length, 0);
+  assert.ok(await fails(ids.toma, `insert into public.mock_participants (event_id, full_name) values ($1, 'x')`, [ev.id]));
+
+  // paired with Toma: she sees the participant and the event, not the nickname, email or money
+  await rows(ids.agata, 'update public.mock_participants set teacher_id = $1, pair_no = 1 where id = $2', [ids.toma, p.id]);
+  assert.equal((await rows(ids.toma, 'select 1 from public.mock_events')).length, 1);
+  assert.equal((await rows(ids.toma, 'select 1 from public.mock_participants')).length, 1);
+  assert.equal((await rows(ids.toma, 'select 1 from public.mock_participant_contacts')).length, 0);
+  assert.equal((await rows(ids.toma, 'select 1 from public.mock_participant_money')).length, 0);
+  // the head teacher: participants yes, nicknames and money no
+  assert.equal((await rows(ids.agata, 'select 1 from public.mock_participant_contacts')).length, 0);
+  assert.equal((await rows(ids.agata, 'select 1 from public.mock_participant_money')).length, 0);
+
+  // the teacher fills in results, nothing else
+  await rows(ids.toma, 'update public.mock_participants set came_writing = true, score_writing = 38.5, gaps = $2 where id = $1', [p.id, 'Brief: Anrede']);
+  assert.match(await fails(ids.toma, `update public.mock_participants set status = 'refunded' where id = $1`, [p.id]), /only the results/);
+  assert.match(await fails(ids.agata, `update public.mock_participants set status = 'dropped' where id = $1`, [p.id]), /managers/);
+
+  // after the refund date a manager can no longer mark a refund; the owner can
+  await rows(ids.owner, `update public.mock_events set refund_until = '2026-01-01' where id = $1`, [ev.id]);
+  assert.match(await fails(ids.manager, `update public.mock_participants set status = 'refunded' where id = $1`, [p.id]), /Refunds end/);
+  await rows(ids.owner, `update public.mock_participants set status = 'refunded' where id = $1`, [p.id]);
+});
