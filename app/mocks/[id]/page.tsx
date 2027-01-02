@@ -6,7 +6,7 @@ import Insta from '@/components/Insta';
 import { requireProfile } from '@/lib/session';
 import { fmtDate, fmtMoney, localValueIn, type T } from '@/lib/i18n';
 import {
-  MOCK_ACCOUNTS, MOCK_EVENT_COLUMNS, MOCK_EXAMS, MOCK_PARTICIPANT_COLUMNS, MOCK_SOURCES, MOCK_STATUSES,
+  MOCK_ACCOUNTS, MOCK_EVENT_COLUMNS, MOCK_PARTICIPANT_COLUMNS, MOCK_SOURCES, MOCK_STATUSES,
   fmtIn, isExpiredHold, mockCounts, tzLabel,
   type MockContacts, type MockEvent, type MockMoney, type MockParticipant, type MockStatus,
 } from '@/lib/mocks';
@@ -275,15 +275,6 @@ function SignupFields({ t, ev, p, ct, m, holdDefault, today, edit = false, refun
         )}
         {!edit && <small className="muted">{t('mockPaymentHint')}</small>}
       </fieldset>
-      <div className="row" style={{ gap: 8 }}>
-        <label style={{ flex: 1 }}>{t('mockExam')}
-          <select name="exam" defaultValue={p?.exam ?? ''}>
-            <option value="">—</option>
-            {MOCK_EXAMS.map((x) => <option key={x} value={x}>{x === 'other' ? t('mockExamOther') : x}</option>)}
-          </select>
-        </label>
-        <label style={{ flex: 1 }}>{t('mockExamDate')}<input name="exam_date" type="date" defaultValue={p?.exam_date ?? ''} /></label>
-      </div>
       <div className="row" style={{ gap: 8 }}>
         <label style={{ flex: 1 }}>{t('mockCountry')}<input name="country" maxLength={80} defaultValue={p?.country ?? ''} /></label>
         <label style={{ flex: 1 }}>{t('mockSource')}

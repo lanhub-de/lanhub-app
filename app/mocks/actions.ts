@@ -73,7 +73,7 @@ export async function addMockParticipant(f: FormData) {
   const { data, error } = await supabase.from('mock_participants').insert({
     event_id: eventId, full_name: str(f, 'full_name'), status,
     hold_until: status === 'hold' ? when(f, 'hold_until', tz) : null,
-    exam: opt(f, 'exam'), exam_date: opt(f, 'exam_date'), country: opt(f, 'country'),
+    country: opt(f, 'country'),
   }).select('id').single();
   if (error) back(eventId, error.message);
   const id = data!.id as string;
@@ -93,7 +93,7 @@ export async function updateMockSignup(f: FormData) {
   if (status === 'hold' && !str(f, 'hold_until')) back(eventId, 'Until when is the seat held?', id);
   const { error } = await supabase.from('mock_participants').update({
     full_name: str(f, 'full_name'), status, hold_until: status === 'hold' ? when(f, 'hold_until', tz) : null,
-    exam: opt(f, 'exam'), exam_date: opt(f, 'exam_date'), country: opt(f, 'country'),
+    country: opt(f, 'country'),
   }).eq('id', id);
   if (error) back(eventId, error.message, id);
   const c = await supabase.from('mock_participant_contacts').upsert(contactRow(f, id));
